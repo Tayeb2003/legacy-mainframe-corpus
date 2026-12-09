@@ -1,6 +1,6 @@
 # Coverage
 
-_Generated: 2026-12-08T02:50:45Z from `dist/jsonl/files.jsonl` (measured, not estimated)._
+_Generated: 2026-12-09T14:30:12Z from `dist/jsonl/files.jsonl` (measured, not estimated)._
 
 ## Headline
 

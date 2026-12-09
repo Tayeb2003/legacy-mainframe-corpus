@@ -1,8 +1,8 @@
 """Configuration loading for the pipeline."""
 from pathlib import Path
-import yaml
-from typing import Dict, Any, List, Optional
+from typing import Any, Dict, List, Optional
 
+import yaml
 
 DEFAULT_CONFIG_DIR = Path(__file__).parent.parent / "config"
 

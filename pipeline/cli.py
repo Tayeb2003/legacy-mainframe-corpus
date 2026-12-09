@@ -1,15 +1,28 @@
 """Command-line interface for the legacy corpus pipeline."""
 import argparse
-import json
-import sys
-import os
-import hashlib
-import shutil
 import csv
+import hashlib
+import json
+import logging
 import subprocess
+import sys
 from pathlib import Path
-from typing import List, Dict, Any
-from . import model, config, registry, package as pkg
+
+from . import config, model, registry
+from . import package as pkg
+
+LOG = logging.getLogger("legacy_corpus")
+
+
+def _setup_logging() -> None:
+    """Configure structured logging to stderr once per process."""
+    if LOG.handlers:
+        return
+    handler = logging.StreamHandler(sys.stderr)
+    handler.setFormatter(
+        logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
+    LOG.addHandler(handler)
+    LOG.setLevel(logging.INFO)
 
 
 def _cmd_doctor():
@@ -169,7 +182,6 @@ def _cmd_verify():
 
 def _cmd_verify_fetch():
     """Verify cached tarball hashes and raw extraction for every fetch evidence file."""
-    import hashlib
     base = Path(__file__).parent.parent
     evidence_root = base / "sources" / "evidence"
     cache_root = base / "data" / "cache"
@@ -272,6 +284,7 @@ def _cmd_report():
 
 
 def main():
+    _setup_logging()
     parser = argparse.ArgumentParser(prog="legacy-corpus", description="Legacy Corpus Pipeline CLI")
     sub = parser.add_subparsers(dest="command")
 
@@ -325,6 +338,7 @@ def main():
     if args.command is None:
         parser.print_help()
         sys.exit(2)
+    LOG.info("running command: %s", args.command)
     if args.command in ("fetch", "ingest", "process", "plan-fetch"):
         args.func(args)
     else:

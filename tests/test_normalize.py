@@ -1,5 +1,4 @@
 """Tests for encoding detection and normalization."""
-import codecs
 from pipeline import normalize
 
 

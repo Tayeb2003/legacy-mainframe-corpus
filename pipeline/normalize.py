@@ -1,7 +1,7 @@
 """Encoding detection, EBCDIC/Shift-JIS/Latin-1/UTF-8 normalization."""
-import hashlib
 import codecs
-from typing import Tuple, Dict, List, Optional
+import hashlib
+from typing import Dict, List, Tuple
 
 
 def _ebcdic_score(text: str) -> int:
@@ -99,22 +99,14 @@ def normalize_text(text: str, codec: str, fixed_format: bool = False) -> Tuple[s
     - Returns (normalized_text, issues).
     """
     issues: List[str] = []
-    out_lines: List[str] = []
-    for line in text.split("\n"):
-        # split("\n") keeps the newline chars attached? No: split removes them.
-        # Re-split preserving terminators is complex; instead work line-wise
-        # with keepends approach.
-        break
     # Work line by line preserving terminators
-    normalized_lines: List[str] = []
     text = text.replace("\r\n", "\n")
-    lines = text.split("\n")
     # Rebuild with original line endings: we lost CR info; keep simple:
     # record whether any CRLF existed.
     had_crlf = "\r\n" in text
     body_lines = text.split("\n")
     result_lines: List[str] = []
-    for i, line in enumerate(body_lines):
+    for line in body_lines:
         if fixed_format:
             # truncate to 72 columns (0-based index 0..71)
             if len(line) > 72:
@@ -134,8 +126,6 @@ def analyze(data: bytes, fixed_format: bool = False) -> Dict:
     """
     codec, confidence = detect_encoding(data)
     text, issues = decode_bytes(data, codec)
-    for i in issues:
-        pass
     norm_text = text
     if fixed_format:
         # truncate analysis copy to first 72 columns per line, preserving EOLs

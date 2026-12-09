@@ -1,5 +1,6 @@
 """Tests for deduplication."""
 import hashlib
+
 from pipeline import dedupe, model
 
 

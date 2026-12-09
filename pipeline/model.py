@@ -1,7 +1,7 @@
 """Data models for the pipeline."""
-from dataclasses import dataclass, field, asdict
-from typing import List, Dict, Any, Optional
 import json
+from dataclasses import asdict, dataclass, field
+from typing import Any, Dict, List
 
 
 @dataclass

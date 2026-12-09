@@ -2,15 +2,13 @@
 import csv
 import hashlib
 import json
-import os
 import re
 import shutil
 import subprocess
 import tarfile
-import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional
 
 import requests
 
@@ -262,12 +260,12 @@ def _apply_spdx_filter(dest: Path, allowed: List[str], source_id: str,
             w.writerow([rel, lic, hashlib.sha256(data).hexdigest(), len(data)])
 
     by_license: Dict[str, int] = {}
-    for rel, lic, p in excluded:
+    for _, lic, _ in excluded:
         by_license[lic] = by_license.get(lic, 0) + 1
     stats = {
         "allowed": sorted(allow),
-        "kept_code_files": sum(1 for _, l, _ in kept if l != "license-metadata"),
-        "kept_license_metadata": sum(1 for _, l, _ in kept if l == "license-metadata"),
+        "kept_code_files": sum(1 for _, lic, _ in kept if lic != "license-metadata"),
+        "kept_license_metadata": sum(1 for _, lic, _ in kept if lic == "license-metadata"),
         "excluded_by_license": by_license,
         "non_code_files_removed": non_code,
         "excluded_files": [rel for rel, _, _ in excluded],

@@ -1,10 +1,10 @@
 """Generate measured coverage, quality, reconciliation, buyer pitch, and STATE updates."""
 import csv
 import json
-from collections import defaultdict, Counter
+from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Dict, List, Any
+from typing import Any, Dict, List
 
 from . import config
 
@@ -118,7 +118,6 @@ def generate() -> Dict[str, Any]:
     (REPORTS / "coverage.md").write_text("\n".join(coverage), encoding="utf-8")
 
     # Quality report
-    total_files = len(records) or 1
     compile_pass = sum(1 for r in records if r.get("validation", {}).get("status") == "pass")
     compile_fail = sum(1 for r in records if r.get("validation", {}).get("status") == "fail")
     tooling_missing = sum(1 for r in records if r.get("validation", {}).get("status") == "tooling_missing")

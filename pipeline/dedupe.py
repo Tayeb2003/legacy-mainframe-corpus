@@ -3,8 +3,9 @@ import hashlib
 import json
 import re
 from pathlib import Path
-from typing import List, Dict, Any, Optional
-from .model import FileRecord, DedupCluster
+from typing import List
+
+from .model import DedupCluster, FileRecord
 
 
 class DedupStore:

@@ -4,9 +4,9 @@ import hashlib
 import json
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
-from typing import Dict, List, Tuple, Optional
+from typing import Dict, List, Optional, Tuple
 
-from . import normalize, classify, validate, enrich, safety, model, config
+from . import classify, config, enrich, model, normalize, safety, validate
 
 BASE = Path(__file__).parent.parent
 RAW_ROOT = BASE / "data" / "raw"
@@ -142,7 +142,7 @@ def _process_one(args) -> Optional[dict]:
 
     findings, safety_action, redactions = safety.scan_file(rel_path, text, sha256_raw)
     detected_licenses = safety.detect_file_licenses(text)
-    incompatible = [l for l in detected_licenses if not config.Config.get().is_green(l)]
+    incompatible = [lic for lic in detected_licenses if not config.Config.get().is_green(lic)]
     if incompatible:
         safety_action = "quarantine"
     if safety_action == "quarantine":

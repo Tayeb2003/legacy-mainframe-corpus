@@ -1,6 +1,5 @@
 """Tests for the automated sample review."""
 import hashlib
-import json
 
 from pipeline import review
 from pipeline.model import FileRecord

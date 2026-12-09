@@ -1,6 +1,6 @@
 # Buyer pitch — measured corpus
 
-_Measured 2026-12-08T02:50:45Z. No estimates in this document._
+_Measured 2026-12-09T14:30:12Z. No estimates in this document._
 
 The package contains **35,243 files** and **12,154,280 code-only LOC** under a strict green-license policy, meeting the 10M target with a margin of **2,154,280 LOC**.
 

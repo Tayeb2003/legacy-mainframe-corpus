@@ -1,8 +1,8 @@
 """Safety scanning: PII, secrets, export-control, license conflicts."""
-import re
 import hashlib
-from pathlib import Path
-from typing import List, Dict, Any, Tuple
+import re
+from typing import Any, Dict, List, Tuple
+
 from .config import load_safety_config
 from .model import SafetyFinding
 

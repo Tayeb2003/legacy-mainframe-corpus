@@ -1,8 +1,9 @@
 """Persistent JSONL store for file records and intermediate artifacts."""
 import json
 from pathlib import Path
-from typing import Dict, List, Optional, Iterator
-from .model import FileRecord, SafetyFinding, DedupCluster, ReconciliationRow
+from typing import Dict, List, Optional
+
+from .model import DedupCluster, FileRecord, ReconciliationRow, SafetyFinding
 
 
 class JSONLStore:

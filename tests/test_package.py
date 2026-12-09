@@ -1,5 +1,6 @@
 """Smoke tests for package construction and verification."""
 import hashlib
+
 from pipeline import package
 from pipeline.model import FileRecord
 

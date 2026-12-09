@@ -1,8 +1,8 @@
 """Enrichment: era evidence, region signals, domain keywords, dependencies."""
 import re
 from typing import List, Tuple
-from .model import FileRecord
 
+from .model import FileRecord
 
 CURRENCY_PATTERNS = [
     (r"\$\s*\d", "currency:USD"),
@@ -85,7 +85,6 @@ def enrich_record(record: FileRecord, text: str) -> FileRecord:
 
 def detect_era_from_content(path: str, text: str, lang: str) -> Tuple[str, str, List[str]]:
     lower = text
-    evidence = []
     if lang == "COBOL":
         if re.search(r"\bCOBOL-68\b", lower):
             return "COBOL-68", "high", ["COBOL-68 marker"]

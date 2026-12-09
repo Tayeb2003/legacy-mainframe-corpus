@@ -1,9 +1,9 @@
 """Source registry loading and validation."""
 import csv
 from pathlib import Path
-from typing import List, Dict, Any
-from .model import Source
+from typing import List
 
+from .model import Source
 
 REQUIRED_COLUMNS = [
     "source_id", "url", "access_method", "license", "license_evidence",
