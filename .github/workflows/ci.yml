@@ -23,7 +23,9 @@ jobs:
           sudo apt-get install -y curl tar xz-utils
 
       - name: Install uv
-        run: pip install uv
+        run: |
+          curl -LsSf https://astral.sh/uv/install.sh | sh
+          echo "$HOME/.local/bin" >> $GITHUB_PATH
 
       - name: Install scc 4.1.0
         run: |
@@ -34,12 +36,12 @@ jobs:
           .tools/bin/scc --version
 
       - name: Install Python dependencies
-        run: uv pip install --python python3 -e '.[test]'
+        run: uv pip install -e '.[test]'
 
       - name: Run test suite
         run: |
-          PATH="$PWD/.tools/bin:$PATH" python3 -m pytest
+          PATH="$PWD/.tools/bin:$PATH" uv run python -m pytest
 
       - name: Registry check
         run: |
-          PATH="$PWD/.tools/bin:$PATH" python3 -m pipeline.cli registry-check
+          PATH="$PWD/.tools/bin:$PATH" uv run python -m pipeline.cli registry-check
