@@ -16,6 +16,9 @@
 !quarantine/
 !reports/
 !tests/
+!.github/
+!CONTRIBUTING.md
+!CHANGELOG.md
 
 # Generated data, packages, tools, and caches are never committed.
 data/
