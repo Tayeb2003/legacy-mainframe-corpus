@@ -1,0 +1,20 @@
+{
+  "allowed": [
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "CC0-1.0",
+    "ISC",
+    "MIT",
+    "Zlib"
+  ],
+  "excluded_by_license": {
+    "LicenseRef-ACM": 1
+  },
+  "excluded_files": [
+    "src/atm_phy_schemes/random_rewrite.f90"
+  ],
+  "kept_code_files": 1058,
+  "kept_license_metadata": 14,
+  "non_code_files_removed": 1750
+}

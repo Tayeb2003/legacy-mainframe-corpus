@@ -1,0 +1,19 @@
+version: 1
+name: wave5-gap-filler-a
+description: Strict-green gap-filler batch A (MITgcm, MPAS, Nek5000). Authorized by sources/approvals/bulk-wave5-9.json.
+sources:
+  - source_id: mitgcm
+    access: github
+    repo: MITgcm/MITgcm
+    branch: master
+    max_bytes: 450000000
+  - source_id: mpas
+    access: github
+    repo: MPAS-Dev/MPAS-Model
+    branch: master
+    max_bytes: 80000000
+  - source_id: nek5000
+    access: github
+    repo: Nek5000/Nek5000
+    branch: master
+    max_bytes: 40000000

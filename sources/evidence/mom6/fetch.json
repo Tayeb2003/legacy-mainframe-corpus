@@ -1,0 +1,11 @@
+{
+  "branch": "dev/gfdl",
+  "bytes": 6104943,
+  "commit": "95d93b66770e129baac1bae7b76111cd69c600d4",
+  "files_extracted": 571,
+  "repo": "NOAA-GFDL/MOM6",
+  "retrieved_at": "2026-12-07T15:55:43Z",
+  "sha256": "97b9474c1881d114149ef4c02ebd954ad21610b3a6c3c8c02ae65cd315da1779",
+  "source_id": "mom6",
+  "url": "https://codeload.github.com/NOAA-GFDL/MOM6/tar.gz/95d93b66770e129baac1bae7b76111cd69c600d4"
+}

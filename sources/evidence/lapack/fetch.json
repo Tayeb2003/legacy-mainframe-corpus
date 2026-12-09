@@ -1,0 +1,11 @@
+{
+  "branch": "master",
+  "bytes": 8666121,
+  "commit": "dd5ca4f203c0f1c479ebf6b7d73f018f75843c7a",
+  "files_extracted": 6946,
+  "repo": "Reference-LAPACK/lapack",
+  "retrieved_at": "2026-12-07T15:53:18Z",
+  "sha256": "0daae78d187a638a69b569e9c05a13e50c4afb9666aa84522c46c7b1095c4979",
+  "source_id": "lapack",
+  "url": "https://codeload.github.com/Reference-LAPACK/lapack/tar.gz/dd5ca4f203c0f1c479ebf6b7d73f018f75843c7a"
+}

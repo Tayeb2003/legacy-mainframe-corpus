@@ -1,0 +1,9 @@
+version: 1
+name: wave21-gap-filler-q
+description: SHTOOLS (BSD-3-Clause, SHTOOLS/SHTOOLS). Authorized by sources/approvals/bulk-wave5-9.json.
+sources:
+  - source_id: shtools
+    access: github
+    repo: SHTOOLS/SHTOOLS
+    branch: master
+    max_bytes: 500000000

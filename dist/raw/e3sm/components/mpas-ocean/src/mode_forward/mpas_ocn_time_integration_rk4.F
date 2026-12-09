@@ -1,0 +1,1782 @@
+! Copyright (c) 2013,  Los Alamos National Security, LLC (LANS)
+! and the University Corporation for Atmospheric Research (UCAR).
+!
+! Unless noted otherwise source code is licensed under the BSD license.
+! Additional copyright and license information can be found in the LICEN
+! distributed with this code, or at http://mpas-dev.github.io/license.ht
+!
+!|||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||
+!
+!  ocn_time_integration_rk4
+!
+!> \brief MPAS ocean RK4 Time integration scheme
+!> \author Mark Petersen, Doug Jacobsen, Todd Ringler
+!> \date   September 2011
+!> \details
+!>  This module contains the RK4 time integration routine.
+!
+!-----------------------------------------------------------------------
+
+module ocn_time_integration_rk4
+
+   use mpas_derived_types
+   use mpas_pool_routines
+   use mpas_constants
+   use mpas_dmpar
+   use mpas_threading
+   use mpas_vector_reconstruction
+   use mpas_spline_interpolation
+   use mpas_timer
+
+   use ocn_constants
+   use ocn_tendency
+   use ocn_diagnostics
+   use ocn_diagnostics_variables
+   use ocn_gm
+   use ocn_submesoscale_eddies
+
+   use ocn_equation_of_state
+   use ocn_vmix
+   use ocn_time_average_coupled
+   use ocn_wetting_drying
+
+   use ocn_surface_land_ice_fluxes
+   use ocn_transport_tests
+   use ocn_time_varying_forcing
+
+   use ocn_subgrid
+
+
+   implicit none
+   private
+   save
+
+   !--------------------------------------------------------------------
+   !
+   ! Public parameters
+   !
+   !--------------------------------------------------------------------
+
+   !--------------------------------------------------------------------
+   !
+   ! Public member functions
+   !
+   !--------------------------------------------------------------------
+
+   public :: ocn_time_integrator_rk4
+   public :: ocn_time_integration_rk4_init
+
+   contains
+
+!|||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||
+!
+!  ocn_time_integrator_rk4
+!
+!> \brief MPAS ocean RK4 Time integration scheme
+!> \author Mark Petersen, Doug Jacobsen, Todd Ringler
+!> \date   September 2011
+!> \details
+!>  This routine integrates one timestep (dt) using an RK4 time integrat
+!
+!-----------------------------------------------------------------------
+
+   subroutine ocn_time_integrator_rk4(domain, dt)!{{{
+   !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+   ! Advance model state forward in time by the specified time step usin
+   !   4th order Runge-Kutta
+   !
+   ! Input: domain - current model state in time level 1 (e.g., time_lev
+   !                 plus mesh meta-data
+   ! Output: domain - upon exit, time level 2 (e.g., time_levs(2)%state%
+   !                  model state advanced forward in time by dt seconds
+   !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+
+      implicit none
+
+      type (domain_type), intent(inout) :: domain !< Input/Output: domai
+      real (kind=RKIND), intent(in) :: dt !< Input: timestep
+
+      integer :: iCell, iEdge, iTracer, k, i, err, num_tracers
+      type (block_type), pointer :: block
+
+      type (mpas_pool_type), pointer :: tendPool
+      type (mpas_pool_type), pointer :: tracersTendPool
+      type (mpas_pool_type), pointer :: statePool
+      type (mpas_pool_type), pointer :: tracersPool
+      type (mpas_pool_type), pointer :: meshPool
+      type (mpas_pool_type), pointer :: diagnosticsPool
+      type (mpas_pool_type), pointer :: provisStatePool
+      type (mpas_pool_type), pointer :: provisTracersPool
+      type (mpas_pool_type), pointer :: verticalMeshPool
+      type (mpas_pool_type), pointer :: forcingPool
+      type (mpas_pool_type), pointer :: scratchPool
+      type (mpas_pool_type), pointer :: swForcingPool
+
+      type (dm_info) :: dminfo
+
+      integer :: rk_step
+
+      type (mpas_pool_type), pointer :: nextProvisPool, prevProvisPool
+
+      real (kind=RKIND), dimension(4) :: rk_weights, rk_substep_weights,
+
+      real (kind=RKIND) :: coef
+      real (kind=RKIND), dimension(:,:), pointer :: &
+        vertViscTopOfEdge, vertDiffTopOfCell
+
+      ! Dimensions
+      integer, pointer :: nCells, nEdges, nVertLevels
+
+      ! Config options
+      logical, pointer :: config_prescribe_velocity, config_prescribe_th
+      logical, pointer :: config_filter_btr_mode, config_use_freq_filter
+      logical, pointer :: config_use_GM
+      logical, pointer :: config_use_cvmix_kpp
+      logical, pointer :: config_use_tracerGroup
+      logical, pointer :: config_disable_thick_all_tend
+      logical, pointer :: config_disable_vel_all_tend
+      logical, pointer :: config_disable_tr_all_tend
+      real (kind=RKIND), pointer :: config_mom_del4
+      real (kind=RKIND), pointer :: config_drying_min_cell_height
+      logical, pointer :: config_use_wetting_drying
+      logical, pointer :: config_verify_not_dry
+      logical, pointer :: config_prevent_drying
+      logical, pointer :: config_zero_drying_velocity
+      logical, pointer :: config_use_land_ice_pressure
+      character (len=StrKIND), pointer :: config_land_ice_draft_mode
+
+      ! Diagnostics Indices
+
+      ! Mesh array pointers
+      integer, dimension(:), pointer :: minLevelCell, maxLevelCell, maxL
+      real (kind=RKIND), dimension(:), pointer :: bottomDepth
+
+      ! Provis Array Pointers
+      real (kind=RKIND), dimension(:,:), pointer :: normalVelocityProvis
+      real (kind=RKIND), dimension(:,:), pointer :: highFreqThicknessPro
+      real (kind=RKIND), dimension(:,:), pointer :: lowFreqDivergencePro
+      real (kind=RKIND), dimension(:,:,:), pointer :: tracersGroupProvis
+
+      ! Tend Array Pointers
+      real (kind=RKIND), dimension(:,:), pointer :: highFreqThicknessTen
+                                                    layerThicknessTend
+      real (kind=RKIND), dimension(:,:,:), pointer :: tracersGroupTend
+
+      ! State Array Pointers
+      real (kind=RKIND), dimension(:,:), pointer :: normalVelocityCur, n
+      real (kind=RKIND), dimension(:,:), pointer :: layerThicknessCur, l
+      real (kind=RKIND), dimension(:,:), pointer :: highFreqThicknessCur
+      real (kind=RKIND), dimension(:,:), pointer :: lowFreqDivergenceCur
+      real (kind=RKIND), dimension(:), pointer :: sshCur, sshNew
+
+      real (kind=RKIND), dimension(:,:,:), pointer :: tracerGroup, trace
+
+      ! Diagnostics Field Pointers
+      type (field1DReal), pointer :: boundaryLayerDepthField
+      type (field2DReal), pointer :: normalizedRelativeVorticityEdgeFiel
+
+      ! State/Tend Field Pointers
+      type (field2DReal), pointer :: normalVelocityField, layerThickness
+      type (field3DReal), pointer :: tracersGroupField
+
+      ! Tracer Group Iteartion
+      type (mpas_pool_iterator_type) :: groupItr
+      character (len=StrKIND) :: modifiedGroupName
+      character (len=StrKIND) :: configName
+
+      ! Tidal boundary condition
+      logical, pointer :: config_use_tidal_forcing
+      character (len=StrKIND), pointer :: config_tidal_forcing_type
+      real (kind=RKIND), pointer :: forcingTimeIncrement
+      real (kind=RKIND), dimension(:), pointer :: tidalInputMask, tidalB
+      real (kind=RKIND), dimension(:,:), pointer :: restingThickness
+      real (kind=RKIND) :: totalDepth
+
+      real (kind=RKIND), dimension(:), pointer :: &
+        seaIcePressure, atmosphericPressure
+
+      real (kind=RKIND), dimension(:), pointer :: &
+        frazilSurfacePressure, landIcePressure, landIceDraft
+
+      real (kind=RKIND), dimension(:,:,:), pointer :: activeTracersCur, 
+
+      real(kind=RKIND), dimension(:,:), pointer :: subgridSshCellTableRa
+
+
+      ! Get config options
+      call mpas_pool_get_config(domain % configs, 'config_mom_del4', con
+      call mpas_pool_get_config(domain % configs, 'config_filter_btr_mod
+      call mpas_pool_get_config(domain % configs, 'config_prescribe_velo
+      call mpas_pool_get_config(domain % configs, 'config_prescribe_thic
+      call mpas_pool_get_config(domain % configs, 'config_use_freq_filte
+      call mpas_pool_get_config(domain % configs, 'config_use_GM', confi
+      call mpas_pool_get_config(domain % configs, 'config_use_cvmix_kpp'
+      call mpas_pool_get_config(domain % configs, 'config_use_land_ice_p
+      call mpas_pool_get_config(domain % configs, 'config_land_ice_draft
+      call mpas_pool_get_config(domain % configs, 'config_disable_vel_al
+      call mpas_pool_get_config(domain % configs, 'config_disable_thick_
+      call mpas_pool_get_config(domain % configs, 'config_disable_tr_all
+      call mpas_pool_get_config(domain % configs, 'config_use_wetting_dr
+      call mpas_pool_get_config(domain % configs, 'config_prevent_drying
+      call mpas_pool_get_config(domain % configs, 'config_verify_not_dry
+      call mpas_pool_get_config(domain % configs, 'config_drying_min_cel
+      call mpas_pool_get_config(domain % configs, 'config_zero_drying_ve
+      call mpas_pool_get_config(domain % configs, 'config_use_tidal_forc
+      call mpas_pool_get_config(domain % configs, 'config_tidal_forcing_
+
+      !
+      ! Initialize time_levs(2) with state at current time
+      ! Initialize first RK state
+      ! Couple tracers time_levs(2) with layerThickness in time-levels
+      ! Initialize RK weights
+      !
+      block => domain % blocklist
+      do while (associated(block))
+         call mpas_pool_get_subpool(block % structs, 'state', statePool)
+         call mpas_pool_get_subpool(statePool, 'tracers', tracersPool)
+         call mpas_pool_get_subpool(block % structs, 'mesh', meshPool)
+         call mpas_pool_get_subpool(block % structs, 'diagnostics', diag
+         call mpas_pool_get_subpool(block % structs, 'forcing', forcingP
+
+         call mpas_pool_get_subpool(block % structs, 'provis_state', pro
+
+         call mpas_pool_copy_pool(statePool, provisStatePool, 1)
+
+         call mpas_pool_get_dimension(block % dimensions, 'nCells', nCel
+         call mpas_pool_get_dimension(block % dimensions, 'nEdges', nEdg
+
+         call mpas_pool_get_array(statePool, 'normalVelocity', normalVel
+         call mpas_pool_get_array(statePool, 'normalVelocity', normalVel
+         call mpas_pool_get_array(statePool, 'layerThickness', layerThic
+         call mpas_pool_get_array(statePool, 'layerThickness', layerThic
+
+         call mpas_pool_get_array(statePool, 'highFreqThickness', highFr
+         call mpas_pool_get_array(statePool, 'highFreqThickness', highFr
+         call mpas_pool_get_array(statePool, 'lowFreqDivergence', lowFre
+         call mpas_pool_get_array(statePool, 'lowFreqDivergence', lowFre
+
+         call mpas_pool_get_array(meshPool, 'maxLevelCell', maxLevelCell
+         call mpas_pool_get_array(meshPool, 'maxLevelEdgeTop', maxLevelE
+
+         call mpas_pool_get_array(meshPool, 'subgridWetVolumeCellTable',
+                                subgridWetVolumeCellTable)
+
+         call mpas_pool_get_array(meshPool, 'subgridSshCellTableRange', 
+                                subgridSshCellTableRange)
+
+         call mpas_pool_get_array(forcingPool, 'forcingTimeIncrement', f
+
+         forcingTimeIncrement = 0.0_RKIND
+
+         ! Lower k-loop limit of 1 rather than minLevel* needed in *New 
+         ! assignments below are needed to maintain bit-for-bit results
+
+         !$omp parallel
+         !$omp do schedule(runtime) private(k)
+         do iEdge = 1, nEdges
+            do k = 1, maxLevelEdgeTop(iEdge)
+               normalVelocityNew(k, iEdge) = normalVelocityCur(k, iEdge)
+            end do
+         end do
+         !$omp end do
+
+         !$omp do schedule(runtime) private(k)
+         do iCell = 1, nCells
+            do k = 1, maxLevelCell(iCell)
+               layerThicknessNew(k, iCell) = layerThicknessCur(k, iCell)
+            end do
+         end do
+         !$omp end do
+         !$omp end parallel
+
+         call mpas_pool_begin_iteration(tracersPool)
+         do while ( mpas_pool_get_next_member(tracersPool, groupItr) )
+
+            if ( groupItr % memberType == MPAS_POOL_FIELD ) then
+
+               call mpas_pool_get_array(tracersPool, trim(groupItr % mem
+               call mpas_pool_get_array(tracersPool, trim(groupItr % mem
+
+               if ( associated(tracersCur) .and. associated(tracersNew) 
+                  !$omp parallel
+                  !$omp do schedule(runtime) private(k)
+                  do iCell = 1, nCells  ! couple tracers to thickness
+                     do k = 1, maxLevelCell(iCell)
+                        tracersNew(:, k, iCell) = tracersCur(:, k, iCell
+                     end do
+                  end do
+                  !$omp end do
+                  !$omp end parallel
+               end if
+            end if
+         end do
+
+         if (associated(highFreqThicknessCur)) then
+              !$omp parallel
+              !$omp do schedule(runtime)
+              do iCell = 1, nCells
+                 highFreqThicknessNew(:, iCell) = highFreqThicknessCur(:
+              end do
+              !$omp end do
+              !$omp end parallel
+         end if
+
+         if (associated(lowFreqDivergenceCur)) then
+              !$omp parallel
+              !$omp do schedule(runtime)
+              do iCell = 1, nCells
+                 lowFreqDivergenceNew(:, iCell) = lowFreqDivergenceCur(:
+              end do
+              !$omp end do
+              !$omp end parallel
+         end if
+
+         block => block % next
+      end do
+
+      ! Fourth-order Runge-Kutta, solving dy/dt = f(t,y) is typically wr
+      ! where h = delta t is the large time step.  Here f(t,y) is the ri
+      ! called the tendencies in the code below.
+      ! k_1 = h f(t_n        , y_n)
+      ! k_2 = h f(t_n + 1/2 h, y_n + 1/2 k_1)
+      ! k_3 = h f(t_n + 1/2 h, y_n + 1/2 k_2)
+      ! k_4 = h f(t_n +     h, y_n +     k_3)
+      ! y_{n+1} = y_n + 1/6 k_1 + 1/3 k_2 + 1/3 k_3 + 1/6 k_4
+
+      ! in index notation:
+      ! k_{j+1} = h f(t_n + a_j h, y_n + a_j k_j)
+      ! y_{n+1} = y_n + sum ( b_j k_j )
+
+      ! The coefficients of k_j are b_j = (1/6, 1/3, 1/3, 1/6) and are
+      ! initialized here as delta t * b_j:
+
+      rk_weights(1) = dt/6.0_RKIND
+      rk_weights(2) = dt/3.0_RKIND
+      rk_weights(3) = dt/3.0_RKIND
+      rk_weights(4) = dt/6.0_RKIND
+
+      ! The a_j coefficients of h in the computation of k_j are typicall
+      ! However, in the algorithm below we pre-compute the state for the
+      ! That is, on j=1 (rk_step=1, below) we pre-compute y_n + 1/2 k_1 
+      ! Then we compute 1/6 k_1 and add it to state % time_levs(2).
+      ! That is why the coefficients of h are one index early in the fol
+      ! a = (1/2, 1/2, 1)
+
+      rk_substep_weights(1) = dt/2.0_RKIND
+      rk_substep_weights(2) = dt/2.0_RKIND
+      rk_substep_weights(3) = dt
+      rk_substep_weights(4) = dt ! a_4 only used for ALE step, otherwise
+
+      ! these are time increments to evaluate the tidal forcing at the
+      ! intermediate time-steps as required by RK4
+
+      forcingTimeIncrementRK4(1) = 0.0_RKIND
+      forcingTimeIncrementRK4(2) = dt/2.0_RKIND
+      forcingTimeIncrementRK4(3) = dt/2.0_RKIND
+      forcingTimeIncrementRK4(4) = dt
+
+      call mpas_timer_start("RK4-main loop")
+
+      !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+      ! BEGIN RK loop
+      !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+      do rk_step = 1, 4
+
+        if (config_disable_thick_all_tend .and. config_disable_vel_all_t
+          exit ! don't compute in loop meant to update velocity, thickne
+        end if
+
+        if (config_transport_tests_flow_id > 0) then
+          ! This is a transport test. Write advection velocity from pres
+          ! flow field.
+          call ocn_transport_test_velocity(meshPool, daysSinceStartOfSim
+            rk_substep_weights(rk_step), normalVelocityNew)
+        endif
+
+
+        ! Update halos for diagnostic variables.
+        if (config_use_cvmix_kpp) then
+           call mpas_timer_start("RK4-boundary layer depth halo update")
+           call mpas_dmpar_field_halo_exch(domain, 'boundaryLayerDepth')
+           call mpas_timer_stop("RK4-boundary layer depth halo update")
+        end if
+
+
+        call mpas_timer_start("RK4-diagnostic halo update")
+
+
+        call mpas_dmpar_field_halo_exch(domain, 'normalizedRelativeVorti
+        if (config_mom_del4 > 0.0_RKIND) then
+           call mpas_dmpar_field_halo_exch(domain, 'divergence')
+           call mpas_dmpar_field_halo_exch(domain, 'relativeVorticity')
+        end if
+        call mpas_timer_stop("RK4-diagnostic halo update")
+
+        ! Compute tendencies for high frequency thickness
+        ! In RK4 notation, we are computing the right hand side f(t,y),
+        ! which is the same as k_j / h.
+
+        if (config_use_freq_filtered_thickness) then
+           call mpas_timer_start("RK4-tendency computations")
+
+           block => domain % blocklist
+           do while (associated(block))
+              call mpas_pool_get_subpool(block % structs, 'tend', tendPo
+              call mpas_pool_get_subpool(block % structs, 'mesh', meshPo
+              call mpas_pool_get_subpool(block % structs, 'state', state
+              call mpas_pool_get_subpool(statePool, 'tracers', tracersPo
+              call mpas_pool_get_subpool(block % structs, 'provis_state'
+
+              call ocn_tend_freq_filtered_thickness(tendPool, provisStat
+              block => block % next
+           end do
+
+           call mpas_timer_stop("RK4-tendency computations")
+
+           call mpas_timer_start("RK4-prognostic halo update")
+
+           call mpas_dmpar_field_halo_exch(domain, 'tendHighFreqThicknes
+           call mpas_dmpar_field_halo_exch(domain, 'tendLowFreqDivergenc
+
+           call mpas_timer_stop("RK4-prognostic halo update")
+
+
+           ! Compute next substep state for high frequency thickness.
+           ! In RK4 notation, we are computing y_n + a_j k_j.
+           block => domain % blocklist
+           do while (associated(block))
+              call mpas_pool_get_subpool(block % structs, 'state', state
+              call mpas_pool_get_subpool(statePool, 'tracers', tracersPo
+              call mpas_pool_get_subpool(block % structs, 'tend', tendPo
+              call mpas_pool_get_subpool(block % structs, 'provis_state'
+
+              call mpas_pool_get_array(statePool, 'highFreqThickness', h
+              call mpas_pool_get_array(provisStatePool, 'highFreqThickne
+              call mpas_pool_get_array(tendPool, 'highFreqThickness', hi
+
+              call mpas_pool_get_dimension(block % dimensions, 'nCells',
+
+              !$omp parallel
+              !$omp do schedule(runtime)
+              do iCell = 1, nCells
+                 highFreqThicknessProvis(:, iCell) = highFreqThicknessCu
+                    * highFreqThicknessTend(:, iCell)
+              end do
+              !$omp end do
+              !$omp end parallel
+              block => block % next
+           end do
+
+        endif
+
+        ! require that cells don't dry out
+        if (config_use_wetting_drying) then
+             call mpas_timer_start("RK4-prevent drying")
+
+             ! compute wetting velocity to prevent drying of cell (sets 
+             if (config_prevent_drying) then
+               block => domain % blocklist
+                 do while (associated(block))
+                   call ocn_prevent_drying_rk4(domain, block, dt, rk_sub
+                   block => block % next
+                 end do
+               ! exchange fields for parallelization
+               call mpas_pool_get_field(statePool, 'normalVelocity', nor
+               call mpas_dmpar_exch_halo_field(normalVelocityField)
+               call mpas_dmpar_exch_halo_field(wettingVelocityField)
+             end if
+
+             call mpas_timer_stop("RK4-prevent drying")
+        end if
+
+        ! Compute tendencies for velocity, thickness, and tracers.
+        ! In RK4 notation, we are computing the right hand side f(t,y),
+        ! which is the same as k_j / h.
+        call mpas_timer_start("RK4 vel/thick tendency computations")
+
+        block => domain % blocklist
+        do while (associated(block))
+           call mpas_pool_get_subpool(block % structs, 'forcing', forcin
+           call mpas_pool_get_array(forcingPool, 'forcingTimeIncrement',
+           forcingTimeIncrement = forcingTimeIncrementRK4(rk_step)
+           block => block % next
+        end do
+
+        call ocn_time_varying_forcing_get(domain % streamManager, domain
+
+        block => domain % blocklist
+        do while (associated(block))
+           call ocn_time_integrator_rk4_compute_vel_tends(domain, block,
+           call ocn_time_integrator_rk4_compute_thick_tends( block, dt, 
+           block => block % next
+        end do
+
+        call mpas_timer_stop("RK4 vel/thick tendency computations")
+
+        ! Update halos for prognostic variables.
+
+        call mpas_timer_start("RK4 vel/thick prognostic halo update")
+
+        call mpas_dmpar_field_halo_exch(domain, 'tendNormalVelocity')
+        call mpas_dmpar_field_halo_exch(domain, 'tendLayerThickness')
+
+        call mpas_timer_stop("RK4 vel/thick prognostic halo update")
+
+        call mpas_timer_start("RK4 tracer tendency computations")
+
+        block => domain % blocklist
+        do while (associated(block))
+           call ocn_time_integrator_rk4_compute_tracer_tends( block, dt,
+           block => block % next
+        end do
+
+        call mpas_timer_stop("RK4 tracer tendency computations")
+
+        call mpas_timer_start("RK4 tracer prognostic halo update")
+
+        call mpas_pool_get_subpool(domain % blocklist % structs, 'tend',
+        call mpas_pool_get_subpool(tendPool, 'tracersTend', tracersTendP
+
+        call mpas_pool_begin_iteration(tracersTendPool)
+        do while ( mpas_pool_get_next_member(tracersTendPool, groupItr) 
+           if ( groupItr % memberType == MPAS_POOL_FIELD ) then
+              call mpas_dmpar_field_halo_exch(domain, trim(groupItr % me
+           end if
+        end do
+
+        call mpas_timer_stop("RK4 tracer prognostic halo update")
+
+        ! Compute next substep state for velocity, thickness, and tracer
+        ! In RK4 notation, we are computing y_n + a_j k_j.
+
+        call mpas_timer_start("RK4-update diagnostic variables")
+
+        if (rk_step < 4) then
+           block => domain % blocklist
+           do while (associated(block))
+              call ocn_time_integrator_rk4_diagnostic_update(block, dt, 
+              block => block % next
+           end do
+        end if
+
+        call mpas_timer_stop("RK4-update diagnostic variables")
+
+        ! Accumulate update.
+        ! In RK4 notation, we are computing b_j k_j and adding it to an 
+        !    y_{n+1} = y_n + sum ( b_j k_j )
+        ! after the fourth iteration.
+
+        call mpas_timer_start("RK4-accumulate update")
+
+        block => domain % blocklist
+        do while (associated(block))
+           call ocn_time_integrator_rk4_accumulate_update(block, rk_weig
+
+           block => block % next
+        end do
+
+        call mpas_timer_stop("RK4-accumulate update")
+
+      end do
+      !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+      ! END RK loop
+      !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+
+      ! verify that cells are not dry at conclusion of time step
+      if (config_use_wetting_drying) then
+        call mpas_timer_start("RK4- check wet cells")
+
+        ! ensure existing layerThickness is valid
+        if (config_verify_not_dry) then
+          block => domain % blocklist
+            do while (associated(block))
+              call ocn_wetting_drying_verify(block, config_drying_min_ce
+              block => block % next
+            end do
+        end if
+
+        call mpas_timer_stop("RK4- check wet cells")
+      end if
+
+      call mpas_timer_stop("RK4-main loop")
+
+      !
+      !  A little clean up at the end: rescale tracer fields and compute
+      !
+      call mpas_timer_start("RK4-cleanup phase")
+
+      ! Rescale tracers
+      block => domain % blocklist
+      do while(associated(block))
+        call ocn_time_integrator_rk4_cleanup(domain, block, dt, err)
+
+        block => block % next
+      end do
+
+      call mpas_timer_start("RK4-implicit vert mix")
+      ! Update halo on u and tracers, which were just updated for implic
+      ! this leads to lack of volume conservation.  It is required becau
+      ! conducted on tendencies, not on the velocity and tracer fields. 
+      ! communicate the change due to implicit vertical mixing across th
+      call mpas_timer_start("RK4-implicit vert mix halos")
+
+      call mpas_pool_get_subpool(domain % blocklist % structs, 'state', 
+      call mpas_pool_get_subpool(statePool, 'tracers', tracersPool)
+
+      call mpas_dmpar_field_halo_exch(domain, 'normalVelocity', timeLeve
+
+      call mpas_pool_begin_iteration(tracersPool)
+      do while ( mpas_pool_get_next_member(tracersPool, groupItr) )
+         if ( groupItr % memberType == MPAS_POOL_FIELD ) then
+            call mpas_dmpar_field_halo_exch(domain, groupItr % memberNam
+         end if
+      end do
+
+      call mpas_timer_stop("RK4-implicit vert mix halos")
+
+      call mpas_timer_stop("RK4-implicit vert mix")
+
+      block => domain % blocklist
+      do while (associated(block))
+         call mpas_pool_get_subpool(block % structs, 'state', statePool)
+         call mpas_pool_get_subpool(statePool, 'tracers', tracersPool)
+         call mpas_pool_get_subpool(block % structs, 'forcing', forcingP
+         call mpas_pool_get_subpool(block % structs, 'mesh', meshPool)
+         call mpas_pool_get_subpool(block % structs, 'scratch', scratchP
+         call mpas_pool_get_subpool(block % structs, 'verticalMesh', ver
+
+         call mpas_pool_get_dimension(meshPool, 'nCells', nCells)
+         call mpas_pool_get_dimension(meshPool, 'nEdges', nEdges)
+         call mpas_pool_get_dimension(meshPool, 'nVertLevels', nVertLeve
+         call mpas_pool_get_array(meshPool, 'bottomDepth', bottomDepth)
+         call mpas_pool_get_array(meshPool, 'minLevelCell', minLevelCell
+         call mpas_pool_get_array(meshPool, 'maxLevelCell', maxLevelCell
+
+         call mpas_pool_get_array(statePool, 'normalVelocity', normalVel
+         call mpas_pool_get_array(statePool, 'normalVelocity', normalVel
+         call mpas_pool_get_array(statePool, 'layerThickness', layerThic
+         call mpas_pool_get_array(statePool, 'layerThickness', layerThic
+
+         call mpas_pool_get_array(verticalMeshPool, 'restingThickness', 
+         call mpas_pool_get_array(forcingPool, 'tidalInputMask', tidalIn
+         call mpas_pool_get_array(forcingPool, 'tidalBCValue', tidalBCVa
+
+         call mpas_pool_get_array(tracersPool, 'activeTracers',activeTra
+         call mpas_pool_get_array(tracersPool, 'activeTracers',activeTra
+
+         if (config_prescribe_velocity) then
+            !$omp parallel
+            !$omp do schedule(runtime)
+            do iEdge = 1, nEdges
+               normalVelocityNew(:, iEdge) = normalVelocityCur(:, iEdge)
+            end do
+            !$omp end do
+            !$omp end parallel
+         end if
+
+         if (config_disable_tr_all_tend) then
+            num_tracers = size(activeTracersNew, dim=1)
+            do iTracer = 1, num_tracers
+               !$omp parallel
+               !$omp do schedule(runtime)
+               do iCell = 1, nCells
+                  activeTracersNew(iTracer, :, iCell) = activeTracersCur
+               end do
+               !$omp end do
+               !$omp end parallel
+            end do
+         end if
+
+         if (config_prescribe_thickness) then
+            !$omp parallel
+            !$omp do schedule(runtime)
+            do iCell = 1, nCells
+               layerThicknessNew(:, iCell) = layerThicknessCur(:, iCell)
+            end do
+            !$omp end do
+            !$omp end parallel
+         end if
+
+         ! direct application of tidal boundary condition
+         if (config_use_tidal_forcing .and. trim(config_tidal_forcing_ty
+           do iCell=1, nCells
+             ! artificially assumes boolean mask for now, could generali
+             if (tidalInputMask(iCell) == 1.0_RKIND) then
+               ! compute total depth for relative thickness contribution
+               totalDepth = 0.0_RKIND
+               do k = minLevelCell(iCell), maxLevelCell(iCell)
+                 totalDepth = totalDepth + restingThickness(k,iCell)
+               end do
+
+               ! only modify layer thicknesses on tidal boundary
+               do k = minLevelCell(iCell), maxLevelCell(iCell)
+                 layerThicknessNew(k, iCell) = tidalInputMask(iCell)*(ti
+                 !(1.0_RKIND - tidalInputMask(iCell))*layerThicknessNew(
+               end do
+
+               if ( config_use_subgrid_wetting_drying ) then
+                  call ocn_subgrid_layer_thickness_lookup( tidalBCValue(
+                                         subgridWetVolumeCellTable(:,iCe
+                                         subgridSshCellTableRange(:,iCel
+                                         bottomDepth(iCell), &
+                                         layerThicknessNew(1,iCell) )
+               end if
+
+             end if
+           end do
+         end if
+
+         call mpas_pool_get_array(forcingPool, 'seaIcePressure', seaIceP
+         call mpas_pool_get_array(forcingPool, 'atmosphericPressure', at
+         call mpas_pool_get_array(forcingPool, 'frazilSurfacePressure', 
+
+         if (landIcePressureOn) then
+            call mpas_pool_get_array(forcingPool, 'landIcePressure', lan
+            call mpas_pool_get_array(forcingPool, 'landIceDraft', landIc
+         endif
+
+#ifdef MPAS_OPENACC
+         !$acc enter data copyin(layerThicknessNew, normalVelocityNew)
+         !$acc update device (normalTransportVelocity)
+         if (config_use_gm) then
+            !$acc update device (normalGMBolusVelocity)
+         end if
+         if (config_submesoscale_enable) then
+            !$acc update device (normalMLEvelocity)
+         end if
+         !$acc enter data copyin(atmosphericPressure, seaIcePressure)
+         !$acc enter data copyin(sshNew)
+         !$acc enter data copyin(activeTracersNew)
+         !$acc update device(tracersSurfaceValue)
+         if ( associated(frazilSurfacePressure) ) then
+            !$acc enter data copyin(frazilSurfacePressure)
+         endif
+         if (landIcePressureOn) then
+            !$acc enter data copyin(landIcePressure)
+            !$acc enter data copyin(landIceDraft)
+         endif
+#endif
+         call ocn_diagnostic_solve(dt, statePool, forcingPool, meshPool,
+
+#ifdef MPAS_OPENACC
+         !$acc update host(layerThickEdgeFlux, layerThickEdgeMean)
+         !$acc update host(relativeVorticity, circulation)
+         if (config_use_gm) then
+            !$acc update host(vertGMBolusVelocityTop)
+         end if
+         if (config_submesoscale_enable) then
+            !$acc update host(vertMLEBolusVelocityTop)
+         end if
+         !$acc update host(vertTransportVelocityTop, &
+         !$acc             relativeVorticityCell, &
+         !$acc             divergence, &
+         !$acc             kineticEnergyCell, &
+         !$acc             tangentialVelocity, &
+         !$acc             vertVelocityTop)
+         !$acc update host(normRelVortEdge, normPlanetVortEdge, &
+         !$acc             normalizedRelativeVorticityCell)
+         !$acc update host (surfacePressure)
+         !$acc update host(zMid, zTop)
+         !$acc exit data copyout(sshNew)
+         !$acc exit data delete(activeTracersNew)
+         !$acc update host(tracersSurfaceValue)
+         !$acc update host(normalVelocitySurfaceLayer)
+         !$acc exit data delete (atmosphericPressure, seaIcePressure)
+         if ( associated(frazilSurfacePressure) ) then
+            !$acc exit data delete(frazilSurfacePressure)
+         endif
+         if (landIcePressureOn) then
+            !$acc exit data delete(landIcePressure)
+            !$acc exit data delete(landIceDraft)
+         endif
+         !$acc exit data delete(layerThicknessNew, normalVelocityNew)
+         !$acc update host(density, potentialDensity, displacedDensity)
+         !$acc update host(thermExpCoeff,  &
+         !$acc&            salineContractCoeff)
+         !$acc update host(montgomeryPotential, pressure)
+         !$acc update host(RiTopOfCell, &
+         !$acc             BruntVaisalaFreqTop)
+         !$acc update host(tracersSurfaceLayerValue, &
+         !$acc             indexSurfaceLayerDepth, &
+         !$acc             normalVelocitySurfaceLayer, &
+         !$acc             sfcFlxAttCoeff, &
+         !$acc             surfaceFluxAttenuationCoefficientRunoff)
+#endif
+
+         ! -------------------------------------------------------------
+         ! Accumulating various parameterizations of the transport veloc
+         ! -------------------------------------------------------------
+         !$omp parallel
+         !$omp do schedule(runtime)
+         do iEdge = 1, nEdges
+            normalTransportVelocity(:, iEdge) = normalVelocityNew(:, iEd
+         end do
+         !$omp end do
+         !$omp end parallel
+
+         ! add submesoscale aend gm components if requested
+         call ocn_GM_add_to_transport_vel(normalTransportVelocity, nEdge
+         call ocn_MLE_add_to_transport_vel(normalTransportVelocity, nEdg
+
+         ! -------------------------------------------------------------
+         ! End: Accumulating various parameterizations of the transport 
+         ! -------------------------------------------------------------
+
+         call mpas_reconstruct(meshPool,  normalVelocityNew, &
+                          velocityX, velocityY, velocityZ,   &
+                          velocityZonal, velocityMeridional, &
+                          includeHalos = .true.)
+
+         call mpas_reconstruct(meshPool, gradSSH,          &
+                          gradSSHX, gradSSHY, gradSSHZ,    &
+                          gradSSHZonal, gradSSHMeridional, &
+                          includeHalos = .true.)
+
+         !$omp parallel
+         !$omp do schedule(runtime)
+         do iCell = 1, nCells
+            surfaceVelocity(indexSurfaceVelocityZonal, iCell) = velocity
+            surfaceVelocity(indexSurfaceVelocityMeridional, iCell) = vel
+
+            SSHGradient(indexSSHGradientZonal, iCell) = gradSSHZonal(iCe
+            SSHGradient(indexSSHGradientMeridional, iCell) = gradSSHMeri
+         end do
+         !$omp end do
+         !$omp end parallel
+
+         call ocn_time_average_coupled_accumulate(statePool, forcingPool
+
+         if (config_use_GM .or. config_submesoscale_enable) then
+            call ocn_reconstruct_eddy_vectors(meshPool)
+         end if
+
+         block => block % next
+      end do
+
+      call mpas_timer_stop("RK4-cleanup phase")
+
+   end subroutine ocn_time_integrator_rk4!}}}
+
+   subroutine ocn_time_integrator_rk4_compute_vel_tends(domain, block, d
+     rkSubstepWeight, dminfo, err)!{{{
+
+      type (domain_type), intent(inout) :: domain !< Input/Output: domai
+      type (block_type), intent(in) :: block
+      real (kind=RKIND), intent(in) :: dt
+      real (kind=RKIND), intent(in) :: rkSubstepWeight
+      integer, intent(out) :: err
+      type (dm_info), intent(in) :: dminfo
+
+      type (mpas_pool_type), pointer :: meshPool, verticalMeshPool
+      type (mpas_pool_type), pointer :: statePool, forcingPool
+      type (mpas_pool_type), pointer :: scratchPool, tendPool, provisSta
+      type (mpas_pool_type), pointer :: tracersPool
+
+      real (kind=RKIND), dimension(:), pointer :: sshCur
+      real (kind=RKIND), dimension(:, :), pointer :: layerThicknessCur, 
+      real (kind=RKIND), dimension(:, :), pointer ::  normalVelocityProv
+
+      logical, pointer :: config_filter_btr_mode
+
+      err = 0
+
+      call mpas_pool_get_config(block % configs, 'config_filter_btr_mode
+
+      call mpas_pool_get_subpool(block % structs, 'mesh', meshPool)
+      call mpas_pool_get_subpool(block % structs, 'verticalMesh', vertic
+      call mpas_pool_get_subpool(block % structs, 'state', statePool)
+      call mpas_pool_get_subpool(block % structs, 'forcing', forcingPool
+      call mpas_pool_get_subpool(block % structs, 'scratch', scratchPool
+      call mpas_pool_get_subpool(block % structs, 'tend', tendPool)
+      call mpas_pool_get_subpool(block % structs, 'provis_state', provis
+
+      call mpas_pool_get_subpool(statePool, 'tracers', tracersPool)
+
+      call mpas_pool_get_array(statePool, 'layerThickness', layerThickne
+      call mpas_pool_get_array(statePool, 'ssh', sshCur, 1)
+      call mpas_pool_get_array(statePool, 'normalVelocity', normalVeloci
+
+      call mpas_pool_get_array(provisStatePool, 'normalVelocity', normal
+      call mpas_pool_get_array(provisStatePool, 'highFreqThickness', hig
+
+      ! advection of u uses u, while advection of layerThickness and tra
+      if (associated(highFreqThicknessProvis)) then
+         call ocn_vert_transport_velocity_top(verticalMeshPool, &
+            layerThicknessCur,layerThickEdgeFlux, normalVelocityProvis, 
+            sshCur, rkSubstepWeight, &
+            vertAleTransportTop, err, highFreqThicknessProvis)
+      else
+         call ocn_vert_transport_velocity_top(verticalMeshPool, &
+            layerThicknessCur,layerThickEdgeFlux, normalVelocityProvis, 
+            sshCur, rkSubstepWeight, &
+            vertAleTransportTop, err)
+      endif
+
+      call ocn_tend_vel(domain, tendPool, provisStatePool, forcingPool, 
+
+   end subroutine ocn_time_integrator_rk4_compute_vel_tends!}}}
+
+   subroutine ocn_time_integrator_rk4_compute_thick_tends(block, dt, rkS
+      type (block_type), intent(in) :: block
+      real (kind=RKIND), intent(in) :: dt
+      real (kind=RKIND), intent(in) :: rkSubstepWeight
+      integer, intent(out) :: err
+
+      type (mpas_pool_type), pointer :: meshPool, verticalMeshPool
+      type (mpas_pool_type), pointer :: statePool, forcingPool
+      type (mpas_pool_type), pointer :: scratchPool, tendPool, provisSta
+      type (mpas_pool_type), pointer :: tracersPool
+
+      real (kind=RKIND), dimension(:), pointer :: sshCur
+      real (kind=RKIND), dimension(:, :), pointer :: layerThicknessCur, 
+      real (kind=RKIND), dimension(:, :), pointer ::  normalVelocityProv
+
+      integer :: iEdge
+      integer, pointer :: nEdges, nVertLevels
+      logical, pointer :: config_filter_btr_mode
+
+      err = 0
+
+      call mpas_pool_get_config(block % configs, 'config_filter_btr_mode
+
+      call mpas_pool_get_subpool(block % structs, 'mesh', meshPool)
+      call mpas_pool_get_subpool(block % structs, 'verticalMesh', vertic
+      call mpas_pool_get_subpool(block % structs, 'state', statePool)
+      call mpas_pool_get_subpool(block % structs, 'forcing', forcingPool
+      call mpas_pool_get_subpool(block % structs, 'scratch', scratchPool
+      call mpas_pool_get_subpool(block % structs, 'tend', tendPool)
+      call mpas_pool_get_subpool(block % structs, 'provis_state', provis
+
+      call mpas_pool_get_subpool(statePool, 'tracers', tracersPool)
+
+      call mpas_pool_get_dimension(block % dimensions, 'nEdges', nEdges)
+      call mpas_pool_get_dimension(block % dimensions, 'nVertLevels', nV
+      call mpas_pool_get_array(statePool, 'layerThickness', layerThickne
+      call mpas_pool_get_array(statePool, 'ssh', sshCur, 1)
+      call mpas_pool_get_array(statePool, 'normalVelocity', normalVeloci
+
+      call mpas_pool_get_array(provisStatePool, 'normalVelocity', normal
+      call mpas_pool_get_array(provisStatePool, 'highFreqThickness', hig
+
+      if (config_use_GM .or. config_submesoscale_enable) then
+         !$omp parallel
+         !$omp do schedule(runtime)
+         do iEdge = 1, nEdges
+            normalTransportVelocity(:, iEdge) = normalVelocityProvis(:, 
+         end do
+         !$omp end do
+         !$omp end parallel
+      end if
+
+      ! add submesoscale and GM contributions if requested
+      call ocn_GM_add_to_transport_vel(normalTransportVelocity, nEdges, 
+      call ocn_MLE_add_to_transport_vel(normalTransportVelocity, nEdges)
+
+      ! advection of u uses u, while advection of layerThickness and tra
+      if (associated(highFreqThicknessProvis)) then
+         call ocn_vert_transport_velocity_top(verticalMeshPool, &
+            layerThicknessCur, layerThickEdgeFlux, normalTransportVeloci
+            sshCur, rkSubstepWeight, &
+            vertAleTransportTop, err, highFreqThicknessProvis)
+      else
+         call ocn_vert_transport_velocity_top(verticalMeshPool, &
+            layerThicknessCur, layerThickEdgeFlux, normalTransportVeloci
+            sshCur, rkSubstepWeight, &
+            vertAleTransportTop, err)
+      endif
+
+      call ocn_tend_thick(tendPool, forcingPool)
+
+
+   end subroutine ocn_time_integrator_rk4_compute_thick_tends!}}}
+
+   subroutine ocn_time_integrator_rk4_compute_tracer_tends(block, dt, rk
+      type (block_type), intent(in) :: block
+      real (kind=RKIND), intent(in) :: dt
+      real (kind=RKIND), intent(in) :: rkSubstepWeight
+      integer, intent(out) :: err
+
+      type (mpas_pool_type), pointer :: meshPool, verticalMeshPool
+      type (mpas_pool_type), pointer :: statePool, forcingPool
+      type (mpas_pool_type), pointer :: scratchPool, tendPool, provisSta
+      type (mpas_pool_type), pointer :: swForcingPool, tracersPool
+
+      real (kind=RKIND), dimension(:), pointer :: sshCur
+      real (kind=RKIND), dimension(:, :), pointer :: layerThicknessCur, 
+      real (kind=RKIND), dimension(:, :), pointer ::  normalVelocityProv
+
+      logical, pointer :: config_filter_btr_mode
+
+      integer :: iEdge
+      integer, pointer :: nEdges, nVertLevels
+      err = 0
+
+      if (config_disable_tr_all_tend) return
+
+      call mpas_pool_get_config(block % configs, 'config_filter_btr_mode
+
+      call mpas_pool_get_subpool(block % structs, 'mesh', meshPool)
+      call mpas_pool_get_subpool(block % structs, 'verticalMesh', vertic
+      call mpas_pool_get_subpool(block % structs, 'state', statePool)
+      call mpas_pool_get_subpool(block % structs, 'forcing', forcingPool
+      call mpas_pool_get_subpool(block % structs, 'scratch', scratchPool
+      call mpas_pool_get_subpool(block % structs, 'tend', tendPool)
+      call mpas_pool_get_subpool(block % structs, 'provis_state', provis
+      call mpas_pool_get_subpool(block % structs, 'shortwave', swForcing
+
+      call mpas_pool_get_subpool(statePool, 'tracers', tracersPool)
+
+      call mpas_pool_get_dimension(block % dimensions, 'nEdges', nEdges)
+      call mpas_pool_get_dimension(block % dimensions, 'nVertLevels', nV
+      call mpas_pool_get_array(statePool, 'layerThickness', layerThickne
+      call mpas_pool_get_array(statePool, 'ssh', sshCur, 1)
+      call mpas_pool_get_array(statePool, 'normalVelocity', normalVeloci
+
+      call mpas_pool_get_array(provisStatePool, 'normalVelocity', normal
+      call mpas_pool_get_array(provisStatePool, 'highFreqThickness', hig
+
+      if (config_use_GM .or. config_submesoscale_enable) then
+         !$omp parallel
+         !$omp do schedule(runtime)
+         do iEdge = 1, nEdges
+            normalTransportVelocity(:, iEdge) = normalVelocityProvis(:, 
+         end do
+         !$omp end do
+         !$omp end parallel
+      end if
+
+      call ocn_GM_add_to_transport_vel(normalTransportVelocity, nEdges, 
+      call ocn_MLE_add_to_transport_vel(normalTransportVelocity, nEdges)
+
+      ! advection of u uses u, while advection of layerThickness and tra
+      if (associated(highFreqThicknessProvis)) then
+         call ocn_vert_transport_velocity_top(verticalMeshPool, &
+            layerThicknessCur, layerThickEdgeFlux, normalTransportVeloci
+            sshCur, rkSubstepWeight, &
+            vertAleTransportTop, err, highFreqThicknessProvis)
+      else
+         call ocn_vert_transport_velocity_top(verticalMeshPool, &
+            layerThicknessCur, layerThickEdgeFlux, normalTransportVeloci
+            sshCur, rkSubstepWeight, &
+            vertAleTransportTop, err)
+      endif
+
+      if (config_filter_btr_mode) then
+          call ocn_filter_btr_mode_tend_vel(tendPool, provisStatePool, m
+      endif
+
+      call ocn_tend_tracer(tendPool, provisStatePool, forcingPool, meshP
+                           dt, activeTracersOnlyIn=.false., timeLevelIn=
+
+   end subroutine ocn_time_integrator_rk4_compute_tracer_tends!}}}
+
+   subroutine ocn_time_integrator_rk4_compute_tends(domain, block, dt, r
+      type (domain_type), intent(inout) :: domain !< Input/Output: domai
+      type (block_type), intent(in) :: block
+      real (kind=RKIND), intent(in) :: dt
+      real (kind=RKIND), intent(in) :: rkWeight
+      integer, intent(out) :: err
+
+      type (dm_info), intent(in) :: dminfo
+      type (mpas_pool_type), pointer :: meshPool, verticalMeshPool
+      type (mpas_pool_type), pointer :: statePool, forcingPool
+      type (mpas_pool_type), pointer :: scratchPool, tendPool, provisSta
+      type (mpas_pool_type), pointer :: swForcingPool, tracersPool
+
+      real (kind=RKIND), dimension(:), pointer :: sshCur
+      real (kind=RKIND), dimension(:, :), pointer :: layerThicknessCur, 
+      real (kind=RKIND), dimension(:, :), pointer ::  normalVelocityProv
+
+      logical, pointer :: config_filter_btr_mode
+
+      err = 0
+
+      call mpas_pool_get_config(block % configs, 'config_filter_btr_mode
+
+      call mpas_pool_get_subpool(block % structs, 'mesh', meshPool)
+      call mpas_pool_get_subpool(block % structs, 'verticalMesh', vertic
+      call mpas_pool_get_subpool(block % structs, 'state', statePool)
+      call mpas_pool_get_subpool(block % structs, 'forcing', forcingPool
+      call mpas_pool_get_subpool(block % structs, 'scratch', scratchPool
+      call mpas_pool_get_subpool(block % structs, 'tend', tendPool)
+      call mpas_pool_get_subpool(block % structs, 'provis_state', provis
+      call mpas_pool_get_subpool(block % structs, 'shortwave', swForcing
+
+      call mpas_pool_get_subpool(statePool, 'tracers', tracersPool)
+
+      call mpas_pool_get_array(statePool, 'layerThickness', layerThickne
+      call mpas_pool_get_array(statePool, 'ssh', sshCur, 1)
+      call mpas_pool_get_array(statePool, 'normalVelocity', normalVeloci
+
+      call mpas_pool_get_array(provisStatePool, 'normalVelocity', normal
+      call mpas_pool_get_array(provisStatePool, 'highFreqThickness', hig
+
+      ! advection of u uses u, while advection of layerThickness and tra
+      if (associated(highFreqThicknessProvis)) then
+         call ocn_vert_transport_velocity_top(verticalMeshPool, &
+            layerThicknessCur,layerThickEdgeFlux, normalVelocityProvis, 
+            sshCur, rkWeight, &
+            vertAleTransportTop, err, highFreqThicknessProvis)
+      else
+         call ocn_vert_transport_velocity_top(verticalMeshPool, &
+            layerThicknessCur,layerThickEdgeFlux, normalVelocityProvis, 
+            sshCur, rkWeight, &
+            vertAleTransportTop, err)
+      endif
+
+      call ocn_tend_vel(domain, tendPool, provisStatePool, forcingPool, 
+
+      if (associated(highFreqThicknessProvis)) then
+         call ocn_vert_transport_velocity_top(verticalMeshPool, &
+            layerThicknessCur, layerThickEdgeFlux, normalTransportVeloci
+            sshCur, rkWeight, &
+            vertAleTransportTop, err, highFreqThicknessProvis)
+      else
+         call ocn_vert_transport_velocity_top(verticalMeshPool, &
+            layerThicknessCur, layerThickEdgeFlux, normalTransportVeloci
+            sshCur, rkWeight, &
+            vertAleTransportTop, err)
+      endif
+
+      call ocn_tend_thick(tendPool, forcingPool)
+
+      if (config_filter_btr_mode) then
+          call ocn_filter_btr_mode_tend_vel(tendPool, provisStatePool, m
+      endif
+
+      call ocn_tend_tracer(tendPool, provisStatePool, forcingPool, meshP
+                           dt, activeTracersOnlyIn=.false., timeLevelIn=
+
+   end subroutine ocn_time_integrator_rk4_compute_tends!}}}
+
+   subroutine ocn_time_integrator_rk4_diagnostic_update(block, dt, rkSub
+      type (block_type), intent(in) :: block
+      real (kind=RKIND), intent(in) :: dt
+      real (kind=RKIND), intent(in) :: rkSubstepWeight
+      integer, intent(out) :: err
+
+      logical, pointer :: config_prescribe_velocity, config_prescribe_th
+
+      integer, pointer :: nCells, nEdges, nVertLevels
+      integer :: iCell, iEdge, k
+
+      type (mpas_pool_type), pointer :: statePool, tendPool, meshPool, v
+      type (mpas_pool_type), pointer :: provisStatePool, forcingPool
+      type (mpas_pool_type), pointer :: tracersPool, tracersTendPool, pr
+
+      real (kind=RKIND), dimension(:, :), pointer :: normalVelocityCur, 
+      real (kind=RKIND), dimension(:, :), pointer :: layerThicknessCur, 
+      real (kind=RKIND), dimension(:, :), pointer :: lowFreqDivergenceCu
+
+      real (kind=RKIND), dimension(:, :, :), pointer :: tracersGroupCur,
+
+      integer, dimension(:), pointer :: minLevelCell, maxLevelCell, maxL
+      integer, dimension(:,:), pointer :: edgeMask
+
+      logical, pointer :: config_use_tracerGroup
+      type (mpas_pool_iterator_type) :: groupItr
+      character (len=StrKIND) :: modifiedGroupName
+      character (len=StrKIND) :: configName
+
+      real (kind=RKIND), dimension(:), pointer :: &
+        seaIcePressure, atmosphericPressure
+
+      real (kind=RKIND), dimension(:), pointer :: &
+        frazilSurfacePressure, landIcePressure, landIceDraft
+
+      real (kind=RKIND), dimension(:), pointer :: sshCur
+
+      real (kind=RKIND), dimension(:,:,:), pointer :: activeTracersCur
+
+      err = 0
+
+      call mpas_pool_get_config(block % configs, 'config_prescribe_veloc
+      call mpas_pool_get_config(block % configs, 'config_prescribe_thick
+      call mpas_pool_get_config(block % configs, 'config_use_GM', config
+
+      call mpas_pool_get_dimension(block % dimensions, 'nCells', nCells)
+      call mpas_pool_get_dimension(block % dimensions, 'nEdges', nEdges)
+      call mpas_pool_get_dimension(block % dimensions, 'nVertLevels', nV
+      call mpas_pool_get_subpool(block % structs, 'state', statePool)
+      call mpas_pool_get_subpool(block % structs, 'tend', tendPool)
+      call mpas_pool_get_subpool(block % structs, 'mesh', meshPool)
+      call mpas_pool_get_subpool(block % structs, 'verticalMesh', vertic
+      call mpas_pool_get_subpool(block % structs, 'scratch', scratchPool
+      call mpas_pool_get_subpool(block % structs, 'provis_state', provis
+      call mpas_pool_get_subpool(block % structs, 'forcing', forcingPool
+
+      call mpas_pool_get_subpool(statePool, 'tracers', tracersPool)
+      call mpas_pool_get_subpool(tendPool, 'tracersTend', tracersTendPoo
+
+      call mpas_pool_get_subpool(provisStatePool, 'tracers', provisTrace
+
+      call mpas_pool_get_array(statePool, 'normalVelocity', normalVeloci
+      call mpas_pool_get_array(statePool, 'layerThickness', layerThickne
+      call mpas_pool_get_array(statePool, 'ssh', sshCur, 1)
+      call mpas_pool_get_array(statePool, 'lowFreqDivergence', lowFreqDi
+
+      call mpas_pool_get_array(provisStatePool, 'normalVelocity', normal
+      call mpas_pool_get_array(provisStatePool, 'layerThickness', layerT
+      call mpas_pool_get_array(provisStatePool, 'lowFreqDivergence', low
+
+      call mpas_pool_get_array(tendPool, 'normalVelocity', normalVelocit
+      call mpas_pool_get_array(tendPool, 'layerThickness', layerThicknes
+      call mpas_pool_get_array(tendPool, 'lowFreqDivergence', lowFreqDiv
+
+      call mpas_pool_get_array(meshPool, 'minLevelCell', minLevelCell)
+      call mpas_pool_get_array(meshPool, 'maxLevelCell', maxLevelCell)
+      call mpas_pool_get_array(meshPool, 'maxLevelEdgeTop', maxLevelEdge
+      call mpas_pool_get_array(meshPool, 'edgeMask', edgeMask)
+
+      call mpas_pool_get_array(tracersPool, 'activeTracers', activeTrace
+
+      ! the loop below is on all vertlevels but we used edgemask to set
+      ! velocities to zero below topo (esp. edges between topo and ocean
+      !$omp parallel
+      !$omp do schedule(runtime) private(k)
+      do iEdge = 1, nEdges
+         do k = 1, nVertLevels
+            normalVelocityProvis(k, iEdge) = edgeMask(k, iEdge)*(normalV
+                                           * normalVelocityTend(k, iEdge
+            normalVelocityProvis(k, iEdge) = normalVelocityProvis(k, iEd
+         end do
+      end do
+      !$omp end do
+
+      !$omp do schedule(runtime) private(k)
+      do iCell = 1, nCells
+         do k = 1, maxLevelCell(iCell)
+            layerThicknessProvis(k, iCell) = layerThicknessCur(k, iCell)
+                                           * layerThicknessTend(k, iCell
+         end do
+      end do
+      !$omp end do
+      !$omp end parallel
+
+      call mpas_pool_begin_iteration(tracersPool)
+      do while ( mpas_pool_get_next_member(tracersPool, groupItr) )
+         if ( groupItr % memberType == MPAS_POOL_FIELD ) then
+            configName = 'config_use_' // trim(groupItr % memberName)
+            call mpas_pool_get_config(block % configs, configName, confi
+
+            if ( config_use_tracerGroup ) then
+               call mpas_pool_get_array(tracersPool, groupItr % memberNa
+               call mpas_pool_get_array(provisTracersPool, groupItr % me
+
+               modifiedGroupName = trim(groupItr % memberName) // 'Tend'
+               call mpas_pool_get_array(tracersTendPool, modifiedGroupNa
+               if ( associated(tracersGroupProvis) .and. associated(trac
+                  !$omp parallel
+                  !$omp do schedule(runtime) private(k)
+                  do iCell = 1, nCells
+                     do k = 1, maxLevelCell(iCell)
+                        tracersGroupProvis(:, k, iCell) = ( layerThickne
+                                                 + rkSubstepWeight * tra
+                                                   ) / layerThicknessPro
+                     end do
+
+                  end do
+                  !$omp end do
+                  !$omp end parallel
+               end if
+            end if
+         end if
+      end do
+
+      if (associated(lowFreqDivergenceCur)) then
+         !$omp parallel
+         !$omp do schedule(runtime)
+         do iCell = 1, nCells
+            lowFreqDivergenceProvis(:, iCell) = lowFreqDivergenceCur(:, 
+                                              * lowFreqDivergenceTend(:,
+         end do
+         !$omp end do
+         !$omp end parallel
+      end if
+
+      if (config_prescribe_velocity) then
+         !$omp parallel
+         !$omp do schedule(runtime)
+         do iEdge = 1, nEdges
+            normalVelocityProvis(:, iEdge) = normalVelocityCur(:, iEdge)
+         end do
+         !$omp end do
+         !$omp end parallel
+      end if
+
+      if (config_prescribe_thickness) then
+         !$omp parallel
+         !$omp do schedule(runtime)
+         do iCell = 1, nCells
+            layerThicknessProvis(:, iCell) = layerThicknessCur(:, iCell)
+         end do
+         !$omp end do
+         !$omp end parallel
+      end if
+
+      call mpas_pool_get_array(forcingPool, 'seaIcePressure', seaIcePres
+      call mpas_pool_get_array(forcingPool, 'atmosphericPressure', atmos
+      call mpas_pool_get_array(forcingPool, 'frazilSurfacePressure', fra
+
+      if (landIcePressureOn) then
+         call mpas_pool_get_array(forcingPool, 'landIcePressure', landIc
+         call mpas_pool_get_array(forcingPool, 'landIceDraft', landIceDr
+      endif
+
+#ifdef MPAS_OPENACC
+      !$acc enter data copyin(layerThicknessCur, normalVelocityCur)
+      !$acc update device (normalTransportVelocity)
+      if (config_use_gm) then
+         !$acc update device (normalGMBolusVelocity)
+      end if
+      if (config_submesoscale_enable) then
+         !$acc update device (normalMLEvelocity)
+      end if
+      !$acc enter data copyin(atmosphericPressure, seaIcePressure)
+      !$acc enter data copyin(sshCur)
+      !$acc enter data copyin(activeTracersCur)
+      !$acc update device(tracersSurfaceValue)
+      if ( associated(frazilSurfacePressure) ) then
+         !$acc enter data copyin(frazilSurfacePressure)
+      endif
+      if (landIcePressureOn) then
+         !$acc enter data copyin(landIcePressure)
+         !$acc enter data copyin(landIceDraft)
+      endif
+#endif
+      call ocn_diagnostic_solve(dt, provisStatePool, forcingPool, meshPo
+#ifdef MPAS_OPENACC
+      !$acc update host(layerThickEdgeFlux, layerThickEdgeMean)
+      !$acc update host(relativeVorticity, circulation)
+      if (config_use_gm) then
+         !$acc update host(vertGMBolusVelocityTop)
+      end if
+      if (config_submesoscale_enable) then
+         !$acc update host(vertMLEBolusVelocityTop)
+      end if
+      !$acc update host(vertTransportVelocityTop, &
+      !$acc             relativeVorticityCell, &
+      !$acc             divergence, &
+      !$acc             kineticEnergyCell, &
+      !$acc             tangentialVelocity, &
+      !$acc             vertVelocityTop)
+      !$acc update host(normRelVortEdge, normPlanetVortEdge, &
+      !$acc             normalizedRelativeVorticityCell)
+      !$acc update host (surfacePressure)
+      !$acc update host(zMid, zTop)
+      !$acc exit data copyout(sshCur)
+      !$acc exit data delete(activeTracersCur)
+      !$acc update host(tracersSurfaceValue)
+      !$acc update host(normalVelocitySurfaceLayer)
+      !$acc exit data delete (atmosphericPressure, seaIcePressure)
+      if ( associated(frazilSurfacePressure) ) then
+         !$acc exit data delete(frazilSurfacePressure)
+      endif
+      if (landIcePressureOn) then
+         !$acc exit data delete(landIcePressure)
+         !$acc exit data delete(landIceDraft)
+      endif
+      !$acc exit data delete(layerThicknessCur, normalVelocityCur)
+      !$acc update host(density, potentialDensity, displacedDensity)
+      !$acc update host(thermExpCoeff,  &
+      !$acc&            salineContractCoeff)
+      !$acc update host(montgomeryPotential, pressure)
+      !$acc update host(RiTopOfCell, &
+      !$acc             BruntVaisalaFreqTop)
+      !$acc update host(tracersSurfaceLayerValue, &
+      !$acc             indexSurfaceLayerDepth, &
+      !$acc             normalVelocitySurfaceLayer, &
+      !$acc             sfcFlxAttCoeff, &
+      !$acc             surfaceFluxAttenuationCoefficientRunoff)
+#endif
+
+      ! ----------------------------------------------------------------
+      ! Accumulating various parametrizations of the transport velocity
+      ! ----------------------------------------------------------------
+      !$omp parallel
+      !$omp do schedule(runtime)
+      do iEdge = 1, nEdges
+         normalTransportVelocity(:, iEdge) = normalVelocityProvis(:, iEd
+      end do
+      !$omp end do
+      !$omp end parallel
+
+      ! add submesoscale and GM contributions if requested
+      call ocn_GM_add_to_transport_vel(normalTransportVelocity, nEdges, 
+      call ocn_MLE_add_to_transport_vel(normalTransportVelocity, nEdges)
+
+      ! ----------------------------------------------------------------
+      ! End: Accumulating various parametrizations of the transport velo
+      ! ----------------------------------------------------------------
+
+   end subroutine ocn_time_integrator_rk4_diagnostic_update!}}}
+
+   subroutine ocn_time_integrator_rk4_accumulate_update(block, rkWeight,
+      type (block_type), intent(in) :: block
+      real (kind=RKIND), intent(in) :: rkWeight
+      integer, intent(out) :: err
+
+      integer, pointer :: nCells, nEdges, nVertLevels
+      integer :: iCell, iEdge, k
+
+      type (mpas_pool_type), pointer :: statePool, tendPool, meshPool
+      type (mpas_pool_type), pointer :: tracersPool, tracersTendPool
+
+      real (kind=RKIND), dimension(:, :), pointer :: normalVelocityNew, 
+      real (kind=RKIND), dimension(:, :), pointer :: layerThicknessNew, 
+      real (kind=RKIND), dimension(:, :), pointer :: highFreqThicknessNe
+      real (kind=RKIND), dimension(:, :), pointer :: lowFreqDivergenceNe
+
+      real (kind=RKIND), dimension(:, :, :), pointer :: tracersGroupNew,
+
+      integer, dimension(:), pointer :: minLevelCell, maxLevelCell
+      integer, dimension(:,:), pointer :: edgeMask
+
+      logical, pointer :: config_use_tracerGroup
+      type (mpas_pool_iterator_type) :: groupItr
+      character (len=StrKIND) :: modifiedGroupName
+      character (len=StrKIND) :: configName
+
+      err = 0
+
+      call mpas_pool_get_dimension(block % dimensions, 'nCells', nCells)
+      call mpas_pool_get_dimension(block % dimensions, 'nEdges', nEdges)
+      call mpas_pool_get_dimension(block % dimensions, 'nVertLevels', nV
+
+      call mpas_pool_get_subpool(block % structs, 'state', statePool)
+      call mpas_pool_get_subpool(block % structs, 'tend', tendPool)
+      call mpas_pool_get_subpool(block % structs, 'mesh', meshPool)
+
+      call mpas_pool_get_subpool(statePool, 'tracers', tracersPool)
+      call mpas_pool_get_subpool(tendPool, 'tracersTend', tracersTendPoo
+
+      !call mpas_pool_get_array(statePool, 'normalVelocity', normalVeloc
+      !call mpas_pool_get_array(statePool, 'layerThickness', layerThickn
+      !call mpas_pool_get_array(statePool, 'highFreqThickness', highFreq
+      !call mpas_pool_get_array(statePool, 'lowFreqDivergence', lowFreqD
+
+      call mpas_pool_get_array(statePool, 'normalVelocity', normalVeloci
+      call mpas_pool_get_array(statePool, 'layerThickness', layerThickne
+      call mpas_pool_get_array(statePool, 'highFreqThickness', highFreqT
+      call mpas_pool_get_array(statePool, 'lowFreqDivergence', lowFreqDi
+
+      call mpas_pool_get_array(tendPool, 'normalVelocity', normalVelocit
+      call mpas_pool_get_array(tendPool, 'layerThickness', layerThicknes
+
+      call mpas_pool_get_array(tendPool, 'highFreqThickness', highFreqTh
+      call mpas_pool_get_array(tendPool, 'lowFreqDivergence', lowFreqDiv
+
+      call mpas_pool_get_array(meshPool, 'minLevelCell', minLevelCell)
+      call mpas_pool_get_array(meshPool, 'maxLevelCell', maxLevelCell)
+      call mpas_pool_get_array(meshPool, 'edgeMask', edgeMask)
+
+      !$omp parallel
+      !$omp do schedule(runtime) private(k)
+      do iCell = 1, nCells
+         do k = minLevelCell(iCell), maxLevelCell(iCell)
+            layerThicknessNew(k, iCell) = layerThicknessNew(k, iCell) + 
+         end do
+      end do
+      !$omp end do
+      
+      ! the loop below is on all vertlevels but we used edgemask to set
+      ! velocities to zero below topo (esp. edges between topo and ocean
+      !$omp do schedule(runtime) private(k)
+      do iEdge = 1, nEdges
+         do k = 1, nVertLevels
+            normalVelocityNew(k, iEdge) = edgeMask(k,iEdge) &
+                                      *(normalVelocityNew(k, iEdge) + rk
+            normalVelocityNew(k, iEdge) = normalVelocityNew(k, iEdge) * 
+         end do
+      end do
+      !$omp end do
+      !$omp end parallel
+
+      call mpas_pool_begin_iteration(tracersPool)
+      do while ( mpas_pool_get_next_member(tracersPool, groupItr) )
+         if ( groupItr % memberType == MPAS_POOL_FIELD ) then
+            configName = 'config_use_' // trim(groupItr % memberName)
+            call mpas_pool_get_config(block % configs, configName, confi
+
+            if ( config_use_tracerGroup ) then
+               call mpas_pool_get_array(tracersPool, groupItr % memberNa
+
+               modifiedGroupName = trim(groupItr % memberName) // 'Tend'
+               call mpas_pool_get_array(tracersTendPool, modifiedGroupNa
+               if ( associated(tracersGroupNew) .and. associated(tracers
+                  !$omp parallel
+                  !$omp do schedule(runtime) private(k)
+                  do iCell = 1, nCells
+                     do k = minLevelCell(iCell), maxLevelCell(iCell)
+                        tracersGroupNew(:, k, iCell) = tracersGroupNew(:
+                                                * tracersGroupTend(:, k,
+                     end do
+                  end do
+                  !$omp end do
+                  !$omp end parallel
+               end if
+            end if
+         end if
+      end do
+
+      if (associated(highFreqThicknessNew)) then
+         !$omp parallel
+         !$omp do schedule(runtime)
+         do iCell = 1, nCells
+            highFreqThicknessNew(:, iCell) = highFreqThicknessNew(:, iCe
+         end do
+         !$omp end do
+         !$omp end parallel
+      end if
+
+      if (associated(lowFreqDivergenceNew)) then
+         !$omp parallel
+         !$omp do schedule(runtime)
+         do iCell = 1, nCells
+            lowFreqDivergenceNew(:, iCell) = lowFreqDivergenceNew(:, iCe
+         end do
+         !$omp end do
+         !$omp end parallel
+      end if
+
+   end subroutine ocn_time_integrator_rk4_accumulate_update!}}}
+
+   subroutine ocn_time_integrator_rk4_cleanup(domain, block, dt, err)!{{
+      type (domain_type), intent(inout) :: domain !< Input/Output: domai
+      type (block_type), intent(in) :: block
+      real (kind=RKIND), intent(in) :: dt
+      integer, intent(out) :: err
+
+      integer, pointer :: nCells, nEdges
+      integer :: iCell, iEdge, k
+
+      type (mpas_pool_type), pointer :: statePool, meshPool, verticalMes
+      type (mpas_pool_type), pointer :: scratchPool
+      type (mpas_pool_type), pointer :: tracersPool
+
+      real (kind=RKIND), dimension(:, :), pointer :: layerThicknessNew, 
+      real (kind=RKIND), dimension(:, :, :), pointer :: tracersGroupNew
+
+      integer, dimension(:), pointer :: minLevelCell, maxLevelCell
+
+      logical, pointer :: config_use_tracerGroup
+      type (mpas_pool_iterator_type) :: groupItr
+      character (len=StrKIND) :: modifiedGroupName
+      character (len=StrKIND) :: configName
+
+      logical, pointer :: config_use_GM
+
+      real (kind=RKIND), dimension(:), pointer :: &
+        seaIcePressure, atmosphericPressure
+
+      real (kind=RKIND), dimension(:), pointer :: &
+        frazilSurfacePressure, landIcePressure, landIceDraft
+
+      real (kind=RKIND), dimension(:), pointer :: sshNew
+
+      real (kind=RKIND), dimension(:,:,:), pointer :: activeTracersNew
+
+      err = 0
+
+      call mpas_pool_get_config(block % configs, 'config_use_GM', config
+
+      call mpas_pool_get_dimension(block % dimensions, 'nCells', nCells)
+      call mpas_pool_get_dimension(block % dimensions, 'nEdges', nEdges)
+
+      call mpas_pool_get_subpool(block % structs, 'state', statePool)
+      call mpas_pool_get_subpool(block % structs, 'mesh', meshPool)
+      call mpas_pool_get_subpool(block % structs, 'verticalMesh', vertic
+      call mpas_pool_get_subpool(block % structs, 'forcing', forcingPool
+      call mpas_pool_get_subpool(block % structs, 'scratch', scratchPool
+
+      call mpas_pool_get_subpool(statePool, 'tracers', tracersPool)
+
+      call mpas_pool_get_array(statePool, 'layerThickness', layerThickne
+      call mpas_pool_get_array(statePool, 'normalVelocity', normalVeloci
+      call mpas_pool_get_array(statePool, 'ssh', sshNew, 2)
+
+      call mpas_pool_get_array(tracersPool, 'activeTracers', activeTrace
+
+      call mpas_pool_get_array(meshPool, 'minLevelCell', minLevelCell)
+      call mpas_pool_get_array(meshPool, 'maxLevelCell', maxLevelCell)
+
+      call mpas_pool_get_array(forcingPool, 'seaIcePressure', seaIcePres
+      call mpas_pool_get_array(forcingPool, 'atmosphericPressure', atmos
+
+      if (landIcePressureOn) then
+          call mpas_pool_get_array(forcingPool, 'landIcePressure', landI
+          call mpas_pool_get_array(forcingPool, 'landIceDraft', landIceD
+      endif
+
+      call mpas_pool_begin_iteration(tracersPool)
+      do while ( mpas_pool_get_next_member(tracersPool, groupItr) )
+         if ( groupItr % memberType == MPAS_POOL_FIELD ) then
+            call mpas_pool_get_array(tracersPool, groupItr % memberName,
+            if ( associated(tracersGroupNew) ) then
+               !$omp parallel
+               !$omp do schedule(runtime) private(k)
+               do iCell = 1, nCells
+                 do k = minLevelCell(iCell), maxLevelCell(iCell)
+                   tracersGroupNew(:, k, iCell) = tracersGroupNew(:, k, 
+                 end do
+               end do
+               !$omp end do
+               !$omp end parallel
+            end if
+         end if
+      end do
+
+#ifdef MPAS_OPENACC
+      !$acc enter data copyin(layerThicknessNew, normalVelocityNew)
+      !$acc update device (normalTransportVelocity, &
+      !$acc                normalGMBolusVelocity,normalMLEvelocity)
+      if (config_use_gm) then
+         !$acc update device (normalGMBolusVelocity)
+      end if
+      if (config_submesoscale_enable) then
+         !$acc update device (normalMLEvelocity)
+      end if
+      !$acc enter data copyin(atmosphericPressure, seaIcePressure)
+      !$acc enter data copyin(sshNew)
+      !$acc enter data copyin(activeTracersNew)
+      !$acc update device(tracersSurfaceValue)
+      if ( associated(frazilSurfacePressure) ) then
+         !$acc enter data copyin(frazilSurfacePressure)
+      endif
+      if (landIcePressureOn) then
+         !$acc enter data copyin(landIcePressure)
+         !$acc enter data copyin(landIceDraft)
+      endif
+#endif
+      call ocn_diagnostic_solve(dt, statePool, forcingPool, meshPool, ve
+      call mpas_dmpar_field_halo_exch(domain, 'tangentialVelocity')
+
+#ifdef MPAS_OPENACC
+      !$acc update host(layerThickEdgeFlux, layerThickEdgeMean)
+      !$acc update host(relativeVorticity, circulation)
+      if (config_use_gm) then
+         !$acc update host(vertGMBolusVelocityTop)
+      end if
+      if (config_submesoscale_enable) then
+         !$acc update host(vertMLEBolusVelocityTop)
+      end if
+      !$acc update host(vertTransportVelocityTop, &
+      !$acc             relativeVorticityCell, &
+      !$acc             divergence, &
+      !$acc             kineticEnergyCell, &
+      !$acc             tangentialVelocity, &
+      !$acc             vertVelocityTop)
+      !$acc update host(normRelVortEdge, normPlanetVortEdge, &
+      !$acc             normalizedRelativeVorticityCell)
+      !$acc update host (surfacePressure)
+      !$acc update host(zMid, zTop)
+      !$acc exit data copyout(sshNew)
+      !$acc exit data delete(activeTracersNew)
+      !$acc update host(tracersSurfaceValue)
+      !$acc update host(normalVelocitySurfaceLayer)
+      !$acc exit data delete (atmosphericPressure, seaIcePressure)
+      if ( associated(frazilSurfacePressure) ) then
+         !$acc exit data delete(frazilSurfacePressure)
+      endif
+      if (landIcePressureOn) then
+         !$acc exit data delete(landIcePressure)
+         !$acc exit data delete(landIceDraft)
+      endif
+      !$acc exit data delete (layerThicknessNew, normalVelocityNew)
+      !$acc update host(density, potentialDensity, displacedDensity)
+      !$acc update host(thermExpCoeff,  &
+      !$acc&            salineContractCoeff)
+      !$acc update host(montgomeryPotential, pressure)
+      !$acc update host(RiTopOfCell, &
+      !$acc             BruntVaisalaFreqTop)
+      !$acc update host(tracersSurfaceLayerValue, &
+      !$acc             indexSurfaceLayerDepth, &
+      !$acc             normalVelocitySurfaceLayer, &
+      !$acc             sfcFlxAttCoeff, &
+      !$acc             surfaceFluxAttenuationCoefficientRunoff)
+#endif
+
+      call ocn_vmix_implicit(dt, meshPool, statePool, forcingPool, scrat
+
+   end subroutine ocn_time_integrator_rk4_cleanup!}}}
+
+!***********************************************************************
+!
+!  routine ocn_time_integration_rk4_init
+!
+!> \brief   Initialize RK4 time stepping within ocean
+!> \author  Carolyn Begeman
+!> \date    April 2023
+!> \details
+!>  This routine checks config options for RK4 integrator
+!
+!-----------------------------------------------------------------------
+
+   subroutine ocn_time_integration_rk4_init(domain)!{{{
+
+      !-----------------------------------------------------------------
+      ! input/output variables
+      !-----------------------------------------------------------------
+      type (domain_type), intent(in) :: &
+         domain      !< [inout] data structure containing most variables
+      !-----------------------------------------------------------------
+      ! local variables
+      !-----------------------------------------------------------------
+      type (block_type), pointer :: block
+      type (mpas_pool_type), pointer :: meshPool, statePool, provisState
+      type (mpas_pool_type), pointer :: nextProvisPool, prevProvisPool
+      logical, pointer :: config_use_debugTracers
+      integer, pointer :: nVertLevels
+      ! End preamble
+      !-----------------------------------------------------------------
+      ! Begin code
+
+      call mpas_pool_get_config(domain % configs, 'config_use_debugTrace
+      block => domain % blocklist
+      do while (associated(block))
+         call mpas_pool_get_subpool(block % structs, 'mesh', meshPool)
+         call mpas_pool_get_subpool(block % structs, 'state', statePool)
+         call mpas_pool_get_dimension(meshPool, 'nVertLevels', nVertLeve
+         if (config_use_debugTracers .and. nVertLevels == 1) then
+            call mpas_log_write('Debug tracers may cause failures in a '
+               // 'single layer case. Consider setting ' &
+               // 'config_use_debugTracers to .false.', MPAS_LOG_WARN)
+         endif
+
+         call mpas_pool_create_pool(provisStatePool)
+         call mpas_pool_clone_pool(statePool, provisStatePool, 1)
+         call mpas_pool_add_subpool(block % structs, 'provis_state', pro
+
+         if (associated(block % prev)) then
+            call mpas_pool_get_subpool(block % prev % structs, 'provis_s
+         else
+            nullify(prevProvisPool)
+         end if
+
+         if (associated(block % next)) then
+            call mpas_pool_get_subpool(block % next % structs, 'provis_s
+         else
+            nullify(nextProvisPool)
+         end if
+
+         call mpas_pool_get_subpool(block % structs, 'provis_state', pro
+
+         if (associated(prevProvisPool) .and. associated(nextProvisPool)
+            call mpas_pool_link_pools(provisStatePool, prevProvisPool, n
+         else if (associated(prevProvisPool)) then
+            call mpas_pool_link_pools(provisStatePool, prevProvisPool)
+         else if (associated(nextProvisPool)) then
+            call mpas_pool_link_pools(provisStatePool, nextPool=nextProv
+         else
+            call mpas_pool_link_pools(provisStatePool)
+         end if
+
+         call mpas_pool_link_parinfo(block, provisStatePool)
+         block => block % next
+      end do
+
+   end subroutine ocn_time_integration_rk4_init
+
+end module ocn_time_integration_rk4
+
+! vim: foldmethod=marker

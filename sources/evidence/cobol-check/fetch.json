@@ -1,0 +1,11 @@
+{
+  "branch": "Developer",
+  "bytes": 1040303,
+  "commit": "c79624bd286d5f08f156ccce755bc5d4fffd1909",
+  "files_extracted": 384,
+  "repo": "openmainframeproject/cobol-check",
+  "retrieved_at": "2026-12-07T15:51:54Z",
+  "sha256": "a4d136c429d8bb271f5ab0f199322acdb967834741e19a38a222d5b0014e1120",
+  "source_id": "cobol-check",
+  "url": "https://codeload.github.com/openmainframeproject/cobol-check/tar.gz/c79624bd286d5f08f156ccce755bc5d4fffd1909"
+}

@@ -1,0 +1,12 @@
+{
+  "access": "github-archive",
+  "branch": "master",
+  "bytes": 617489,
+  "commit": "833cba58e3a7e4b0e180436ae2bc96c7201a0291",
+  "files_extracted": 205,
+  "repo": "MCSclimate/MCT",
+  "retrieved_at": "2026-12-08T01:46:00Z",
+  "sha256": "c212f23eb72331c80856f3af34a0a742ee48e22ef93625df5807d4a53cc7c26d",
+  "source_id": "mct",
+  "url": "https://codeload.github.com/MCSclimate/MCT/tar.gz/833cba58e3a7e4b0e180436ae2bc96c7201a0291"
+}

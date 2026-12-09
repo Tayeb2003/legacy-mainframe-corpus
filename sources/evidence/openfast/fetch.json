@@ -1,0 +1,12 @@
+{
+  "access": "git-clone",
+  "branch": "main",
+  "bytes": 161021080,
+  "commit": "2895884d2be01862173c88d70f86b358d2f1a50a",
+  "files_extracted": 1258,
+  "repo": "OpenFAST/openfast",
+  "retrieved_at": "2026-12-07T17:39:22Z",
+  "source_id": "openfast",
+  "tree_sha": "9cda85c9e7310a6990b0e1ad9b3244e3d9f0b35b",
+  "url": "https://github.com/OpenFAST/openfast.git"
+}

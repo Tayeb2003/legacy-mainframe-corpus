@@ -1,0 +1,14 @@
+version: 1
+name: wave27-gap-filler-w
+description: Incompact3d and CaMa-Flood v4 (BSD-3-Clause/Apache-2.0). Authorized by sources/approvals/bulk-wave5-9.json.
+sources:
+  - source_id: incompact3d
+    access: github
+    repo: xcompact3d/Incompact3d
+    branch: master
+    max_bytes: 400000000
+  - source_id: camafoood
+    access: github
+    repo: global-hydrodynamics/CaMa-Flood_v4
+    branch: master
+    max_bytes: 400000000

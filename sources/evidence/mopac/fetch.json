@@ -1,0 +1,12 @@
+{
+  "access": "github-archive",
+  "branch": "main",
+  "bytes": 16981633,
+  "commit": "cda9303abc25b1bb2d588b80fc3e965ed9cb51c1",
+  "files_extracted": 15650,
+  "repo": "openmopac/mopac",
+  "retrieved_at": "2026-12-08T02:30:05Z",
+  "sha256": "37dbbcc79ad68045f155d225288965bc261576be0a26f88bf57af6cc4302f9a6",
+  "source_id": "mopac",
+  "url": "https://codeload.github.com/openmopac/mopac/tar.gz/cda9303abc25b1bb2d588b80fc3e965ed9cb51c1"
+}

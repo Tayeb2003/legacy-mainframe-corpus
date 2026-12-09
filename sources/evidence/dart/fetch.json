@@ -1,0 +1,12 @@
+{
+  "access": "github-archive",
+  "branch": "main",
+  "bytes": 132188639,
+  "commit": "f27b7921d6b0455ed4438abb3c63d262aaa01f16",
+  "files_extracted": 3551,
+  "repo": "NCAR/DART",
+  "retrieved_at": "2026-12-08T02:19:20Z",
+  "sha256": "f7486487ce44ab0b4003cc14b252448761a12b3ab0642f54bab991e31407e6f6",
+  "source_id": "dart",
+  "url": "https://codeload.github.com/NCAR/DART/tar.gz/f27b7921d6b0455ed4438abb3c63d262aaa01f16"
+}

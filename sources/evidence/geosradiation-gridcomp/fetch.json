@@ -1,0 +1,12 @@
+{
+  "access": "github-archive",
+  "branch": "main",
+  "bytes": 6233451,
+  "commit": "893d7c1cc884c73675fa9a661d3c5aa674c1f5bc",
+  "files_extracted": 193,
+  "repo": "GEOS-ESM/GEOSradiation_GridComp",
+  "retrieved_at": "2026-12-08T02:20:50Z",
+  "sha256": "ece8df71d8e9fdf8d36e6099ca4bd6b6d41643c5cea4bc74903e3afd864a75b0",
+  "source_id": "geosradiation-gridcomp",
+  "url": "https://codeload.github.com/GEOS-ESM/GEOSradiation_GridComp/tar.gz/893d7c1cc884c73675fa9a661d3c5aa674c1f5bc"
+}

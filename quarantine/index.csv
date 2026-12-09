@@ -1,0 +1,3 @@
+quarantine_id,source_id,path,sha256,reason_code,severity,evidence,action,reviewer,date,disposition,notes
+6597a4a84635f447,incompact3d,incompact3d/src/module_param.f90,ea5ca0c81fa897ea3af1adc94be240d0483f785c374c28f55fc122a96e582518,safety_rule:PII005,high,automated scan; raw value not retained,excluded,automated-safety-scan,2026-12-08,raw_deleted,normalized and raw copies removed
+q-icon-green-1e9c7c0a89ef,icon-green,src/atm_phy_schemes/random_rewrite.f90,00c8d59d0fbd39eb75622994df10d684e25ea8497eee548730d0897f20b7ec0f,license_not_green,medium,sources/evidence/icon-green/spdx-filter.json,excluded_at_fetch,automated-spdx-filter,2026-12-08,excluded,SPDX-License-Identifier: LicenseRef-ACM

@@ -1,0 +1,10 @@
+{
+  "access": "archive",
+  "bytes": 1768291,
+  "cache_file": "slatec-d7d84f246040-slatec_src.tgz",
+  "files_extracted": 741,
+  "retrieved_at": "2026-12-08T02:01:53Z",
+  "sha256": "4c8c02fee905325ee4906bf8f7ece5593d895da3e5f208322f8aacea6d0eb9dc",
+  "source_id": "slatec",
+  "url": "https://netlib.org/slatec/slatec_src.tgz"
+}

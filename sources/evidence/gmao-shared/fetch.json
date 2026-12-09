@@ -1,0 +1,12 @@
+{
+  "access": "github-archive",
+  "branch": "main",
+  "bytes": 13900276,
+  "commit": "dc678d15b6bf0d0a9bf3f76fd5e5dfa6d5fed316",
+  "files_extracted": 2040,
+  "repo": "GEOS-ESM/GMAO_Shared",
+  "retrieved_at": "2026-12-08T02:18:35Z",
+  "sha256": "393c2434349f92ee2e6ebb2e23baa0ffc62ff2e824cff7e08fcdf2a4ae17cc5f",
+  "source_id": "gmao-shared",
+  "url": "https://codeload.github.com/GEOS-ESM/GMAO_Shared/tar.gz/dc678d15b6bf0d0a9bf3f76fd5e5dfa6d5fed316"
+}

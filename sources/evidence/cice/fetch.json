@@ -1,0 +1,12 @@
+{
+  "access": "github-archive",
+  "branch": "main",
+  "bytes": 12458540,
+  "commit": "39aa3049a7401f97719cf3430711692e507d3063",
+  "files_extracted": 673,
+  "repo": "CICE-Consortium/CICE",
+  "retrieved_at": "2026-12-08T01:33:59Z",
+  "sha256": "60225efc4cca2f65caa3c64706e0e2550b0bbcf57b12cf0312f6f0531f0229b6",
+  "source_id": "cice",
+  "url": "https://codeload.github.com/CICE-Consortium/CICE/tar.gz/39aa3049a7401f97719cf3430711692e507d3063"
+}

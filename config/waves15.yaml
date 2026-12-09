@@ -1,0 +1,8 @@
+version: 1
+name: wave15-gap-filler-k
+description: SLATEC Common Mathematical Library (public domain, netlib archive). Authorized by sources/approvals/bulk-wave5-9.json.
+sources:
+  - source_id: slatec
+    access: archive
+    url: https://netlib.org/slatec/slatec_src.tgz
+    max_bytes: 20000000

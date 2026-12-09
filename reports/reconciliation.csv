@@ -1,0 +1,7 @@
+stage,files,physical_lines,code_loc,comment_loc,blank_loc,reason_removed
+raw-files-seen,125628,,,,,
+source-candidates,36290,,,,,unsupported/non-source extensions excluded
+deduplicated,35244,20120241,12155154,5832185,2132902,1046 exact/normalized duplicates
+license-cleared,35244,20120241,12155154,5832185,2132902,unknown/yellow/red license
+safety-cleared,35243,20119367,12154280,5832185,2132902,quarantined
+final-package,35243,20119367,12154280,5832185,2132902,dedupe/selection

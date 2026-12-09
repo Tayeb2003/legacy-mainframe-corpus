@@ -1,0 +1,12 @@
+{
+  "access": "github-archive",
+  "branch": "main",
+  "bytes": 998473,
+  "commit": "00e03b2304f338df0c5a4c03b0fcb409c0bd5802",
+  "files_extracted": 391,
+  "repo": "E3SM-Project/mam4xx",
+  "retrieved_at": "2026-12-08T01:46:56Z",
+  "sha256": "7edf8495ecd8a65317913fa5d0ac9471c30de65d98934f5c3da0740381d7c34d",
+  "source_id": "mam4xx",
+  "url": "https://codeload.github.com/E3SM-Project/mam4xx/tar.gz/00e03b2304f338df0c5a4c03b0fcb409c0bd5802"
+}

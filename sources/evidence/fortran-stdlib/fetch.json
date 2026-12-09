@@ -1,0 +1,11 @@
+{
+  "branch": "master",
+  "bytes": 2495109,
+  "commit": "4f03b3f4136daa013039c52132150cc72289b9cd",
+  "files_extracted": 882,
+  "repo": "fortran-lang/stdlib",
+  "retrieved_at": "2026-12-07T15:53:48Z",
+  "sha256": "8d15657d05e84cff2712e05a703a2bc522d103bcbcc48f57177d8fd62755a827",
+  "source_id": "fortran-stdlib",
+  "url": "https://codeload.github.com/fortran-lang/stdlib/tar.gz/4f03b3f4136daa013039c52132150cc72289b9cd"
+}

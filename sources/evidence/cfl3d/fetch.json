@@ -1,0 +1,12 @@
+{
+  "access": "github-archive",
+  "branch": "master",
+  "bytes": 123021442,
+  "commit": "776d5169f34d26ae65701c87038e63b125b7d86a",
+  "files_extracted": 1103,
+  "repo": "nasa/CFL3D",
+  "retrieved_at": "2026-12-08T02:29:49Z",
+  "sha256": "8e3edd35c878c0cdcf26d6654ddfc9a1ba3fff75c119bcd36a62404fd932675d",
+  "source_id": "cfl3d",
+  "url": "https://codeload.github.com/nasa/CFL3D/tar.gz/776d5169f34d26ae65701c87038e63b125b7d86a"
+}

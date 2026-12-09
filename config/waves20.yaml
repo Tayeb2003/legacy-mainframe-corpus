@@ -1,0 +1,9 @@
+version: 1
+name: wave20-gap-filler-p
+description: DART (Apache-2.0, NCAR/DART). Authorized by sources/approvals/bulk-wave5-9.json.
+sources:
+  - source_id: dart
+    access: github
+    repo: NCAR/DART
+    branch: main
+    max_bytes: 850000000

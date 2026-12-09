@@ -1,0 +1,12 @@
+version: 1
+name: wave4-gap-filler-openfast
+description: >
+  OpenFAST (Apache-2.0) to close part of the 10M LOC gap.
+  Authorized by sources/approvals/wave3.json. This is a separate wave from E3SM
+  so each fetch remains below the 900 MB per-wave budget.
+sources:
+  - source_id: openfast
+    access: git
+    repo: OpenFAST/openfast
+    branch: main
+    max_bytes: 400000000

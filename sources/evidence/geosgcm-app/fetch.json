@@ -1,0 +1,12 @@
+{
+  "access": "github-archive",
+  "branch": "develop",
+  "bytes": 518410,
+  "commit": "180373222298bda8aa3c3810721ecac099a04bcf",
+  "files_extracted": 88,
+  "repo": "GEOS-ESM/GEOSgcm_App",
+  "retrieved_at": "2026-12-08T02:18:41Z",
+  "sha256": "88506d5f92dafcea082d26a3558a6e9f24bbe44c40866e902fa45ab6de5cdca8",
+  "source_id": "geosgcm-app",
+  "url": "https://codeload.github.com/GEOS-ESM/GEOSgcm_App/tar.gz/180373222298bda8aa3c3810721ecac099a04bcf"
+}

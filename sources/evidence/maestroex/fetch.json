@@ -1,0 +1,12 @@
+{
+  "access": "github-archive",
+  "branch": "main",
+  "bytes": 24578810,
+  "commit": "df6b52fc91119fe650012d60cc2bd9a03b5f639d",
+  "files_extracted": 765,
+  "repo": "AMReX-Astro/MAESTROeX",
+  "retrieved_at": "2026-12-08T02:17:22Z",
+  "sha256": "be8cb7ea97ced9e8a238f6e201a312d34627b597f3feddab92fa7cf5aff64f29",
+  "source_id": "maestroex",
+  "url": "https://codeload.github.com/AMReX-Astro/MAESTROeX/tar.gz/df6b52fc91119fe650012d60cc2bd9a03b5f639d"
+}

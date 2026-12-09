@@ -1,0 +1,29 @@
+version: 1
+name: wave18-gap-filler-n
+description: Strict-green gap-filler batch N (VIC, ICAR, GMAO_Shared, GEOS_Util, GEOSgcm_App). Authorized by sources/approvals/bulk-wave5-9.json.
+sources:
+  - source_id: vic
+    access: github
+    repo: UW-Hydro/VIC
+    branch: master
+    max_bytes: 60000000
+  - source_id: icar
+    access: github
+    repo: NCAR/icar
+    branch: main
+    max_bytes: 50000000
+  - source_id: gmao-shared
+    access: github
+    repo: GEOS-ESM/GMAO_Shared
+    branch: main
+    max_bytes: 80000000
+  - source_id: geos-util
+    access: github
+    repo: GEOS-ESM/GEOS_Util
+    branch: main
+    max_bytes: 60000000
+  - source_id: geosgcm-app
+    access: github
+    repo: GEOS-ESM/GEOSgcm_App
+    branch: develop
+    max_bytes: 40000000

@@ -1,0 +1,882 @@
+MODULE CMF_CTRL_RESTART_MOD
+!==========================================================
+!* PURPOSE: Control CaMa-Flood Restart settings and state I/O
+!
+!* CONTAINS:
+! Principal Restart procedures describe which model states are restored or saved.
+! RESTART_UTIL_* procedures implement Binary and NetCDF representations.
+!
+!* PRINCIPAL PROCEDURES:
+! -- CMF_RESTART_NMLIST : Read Restart settings from the namelist
+! -- CMF_RESTART_INIT   : Initialize model state from a Restart file
+! -- CMF_RESTART_WRITE  : Write model state at the configured Restart time
+! -- restart_is_write_time : Report whether the configured Restart time is due
+!
+! (C) D.Yamazaki & E. Dutra  (U-Tokyo/FCUL)  Aug 2019
+!
+! Licensed under the Apache License, Version 2.0 (the "License");
+!   you may not use this file except in compliance with the License.
+!   You may obtain a copy of the License at: http://www.apache.org/licenses/LICENSE-2.0
+!
+! Unless required by applicable law or agreed to in writing, software distributed under the License is
+!  distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+! See the License for the specific language governing permissions and limitations under the License.
+!==========================================================
+USE PARKIND1,                ONLY: JPIM, JPRB, JPRM, JPRD
+USE YOS_CMF_INPUT,           ONLY: LOGNAM, LSTOONLY, LDAMOUT, LLEVEE, LPTHOUT, LGDWDLY
+USE YOS_CMF_INPUT,           ONLY: CSUFBIN, CSUFCDF
+IMPLICIT NONE
+!============================
+SAVE
+!*** NAMELIST/NRESTART/: Restart input and output settings
+CHARACTER(LEN=256)              :: CRESTSTO               !! Input Restart file path
+CHARACTER(LEN=256)              :: CRESTDIR               !! Directory for Restart output files
+CHARACTER(LEN=256)              :: CVNREST                !! Prefix for dated Restart output files
+LOGICAL                         :: LRESTCDF               !! TRUE: use NetCDF Restart files
+LOGICAL                         :: LRESTDBL               !! TRUE: Binary Restart uses Float64; FALSE: Float32
+INTEGER(KIND=JPIM)              :: IFRQ_RST               !! Hours: 0=end; 1-24=hourly; 30=month start (also end)
+!
+NAMELIST/NRESTART/ CRESTSTO,CRESTDIR,CVNREST,LRESTCDF,LRESTDBL,IFRQ_RST
+!
+INTERFACE RESTART_UTIL_READ
+  MODULE PROCEDURE RESTART_UTIL_READ_R4
+  MODULE PROCEDURE RESTART_UTIL_READ_R8
+END INTERFACE RESTART_UTIL_READ
+
+INTERFACE RESTART_UTIL_WRITE
+  MODULE PROCEDURE RESTART_UTIL_WRITE_R4
+  MODULE PROCEDURE RESTART_UTIL_WRITE_R8
+END INTERFACE RESTART_UTIL_WRITE
+
+PUBLIC :: CMF_RESTART_NMLIST, CMF_RESTART_INIT, CMF_RESTART_WRITE, restart_is_write_time
+PUBLIC :: CRESTSTO, CRESTDIR, CVNREST, LRESTCDF, LRESTDBL, IFRQ_RST
+PRIVATE :: RESTART_UTIL_READ, RESTART_UTIL_WRITE
+PRIVATE :: RESTART_UTIL_OPEN_READ, RESTART_UTIL_CLOSE_READ
+PRIVATE :: RESTART_UTIL_READ_MAP, RESTART_UTIL_READ_PTH
+#ifdef UseCDF_CMF
+PRIVATE :: RESTART_UTIL_OPEN_READ_CDF, RESTART_UTIL_CLOSE_CDF
+PRIVATE :: RESTART_UTIL_READ_MAP_CDF, RESTART_UTIL_READ_PTH_CDF
+#endif
+PRIVATE :: RESTART_UTIL_OPEN_WRITE, RESTART_UTIL_CLOSE_WRITE, RESTART_UTIL_WRITE_MAP
+PRIVATE :: RESTART_UTIL_WRITE_PTH
+PRIVATE :: RESTART_UTIL_READ_R4, RESTART_UTIL_READ_R8
+PRIVATE :: RESTART_UTIL_WRITE_R4, RESTART_UTIL_WRITE_R8
+#ifdef UseCDF_CMF
+PRIVATE :: RESTART_UTIL_DEFINE_CDF, RESTART_UTIL_DEFINE_MAP_VARIABLE
+PRIVATE :: RESTART_UTIL_WRITE_MAP_CDF
+#endif
+
+CONTAINS
+!####################################################################
+! Principal Restart procedures
+! -- CMF_RESTART_NMLIST : Read Restart settings from the namelist
+! -- CMF_RESTART_INIT   : Initialize model state from a Restart file
+! -- CMF_RESTART_WRITE  : Write model state at the configured Restart time
+! -- restart_is_write_time : Report whether the configured Restart time is due
+! Private representation utilities follow the principal procedures.
+!####################################################################
+SUBROUTINE CMF_RESTART_NMLIST
+! Read Restart settings from the NRESTART namelist.
+! Called from CMF_DRV_NMLIST.
+USE YOS_CMF_INPUT,      ONLY: CSETFILE,NSETFILE
+USE CMF_UTILS_MOD,      ONLY: INQUIRE_FID
+IMPLICIT NONE
+!================================================
+WRITE(LOGNAM,*) ""
+WRITE(LOGNAM,*) "!---------------------!"
+
+!*** 1. Open the namelist
+NSETFILE=INQUIRE_FID()
+OPEN(NSETFILE,FILE=CSETFILE,STATUS="OLD")
+WRITE(LOGNAM,*) "CMF::RESTART_NMLIST: namelist OPEN in unit: ", TRIM(CSETFILE), NSETFILE
+
+!*** 2. Set defaults and read the namelist
+CRESTSTO="restart"
+CRESTDIR="./"
+CVNREST="restart"
+LRESTCDF=.FALSE.
+LRESTDBL=.TRUE.
+IFRQ_RST=0
+REWIND(NSETFILE)
+READ(NSETFILE,NML=NRESTART)
+
+WRITE(LOGNAM,*) "=== NAMELIST, NRESTART ==="
+WRITE(LOGNAM,*) "CRESTSTO:  ", TRIM(CRESTSTO)
+WRITE(LOGNAM,*) "CRESTDIR:  ", TRIM(CRESTDIR)
+WRITE(LOGNAM,*) "CVNREST:   ", TRIM(CVNREST)
+WRITE(LOGNAM,*) "LRESTCDF:  ", LRESTCDF
+WRITE(LOGNAM,*) "LRESTDBL:  ", LRESTDBL
+WRITE(LOGNAM,*) "IFRQ_RST:  ", IFRQ_RST
+CLOSE(NSETFILE)
+
+END SUBROUTINE CMF_RESTART_NMLIST
+!####################################################################
+
+
+
+!####################################################################
+SUBROUTINE CMF_RESTART_INIT
+! Initialize model state from the selected Restart representation.
+! Called from CMF_DRV_INIT.
+USE YOS_CMF_PROG,   ONLY: P2RIVSTO, P2FLDSTO, D2RIVOUT, D2FLDOUT, P2GDWSTO
+USE YOS_CMF_PROG,   ONLY: D2RIVOUT_PRE, D2FLDOUT_PRE, D2RIVDPH_PRE, D2FLDSTO_PRE
+USE YOS_CMF_PROG,   ONLY: D1PTHFLW, D1PTHFLW_PRE, P2DAMSTO, P2LEVSTO
+IMPLICIT NONE
+INTEGER(KIND=JPIM) :: REST_UNIT, REST_RECORD, NCID
+!================================================
+!*** 1. Initialize all Restart-managed state before reading
+! Zero defaults define fields omitted by Storage-only mode or disabled schemes.
+P2RIVSTO(:,:)=0._JPRD
+P2FLDSTO(:,:)=0._JPRD
+D2RIVOUT(:,:)=0._JPRB
+D2FLDOUT(:,:)=0._JPRB
+D2RIVOUT_PRE(:,:)=0._JPRB
+D2FLDOUT_PRE(:,:)=0._JPRB
+D2RIVDPH_PRE(:,:)=0._JPRB
+D2FLDSTO_PRE(:,:)=0._JPRB
+IF (LPTHOUT) THEN
+  D1PTHFLW(:,:)=0._JPRB
+  D1PTHFLW_PRE(:,:)=0._JPRB
+ENDIF
+IF (LGDWDLY) P2GDWSTO(:,:)=0._JPRD
+IF (LDAMOUT) P2DAMSTO(:,:)=0._JPRD
+IF (LLEVEE) P2LEVSTO(:,:)=0._JPRD
+
+!*** 2. Restore the two storage states present in every Restart
+CALL RESTART_UTIL_OPEN_READ(TRIM(CRESTSTO),REST_UNIT,REST_RECORD,NCID)
+CALL RESTART_UTIL_READ('rivsto',P2RIVSTO,REST_UNIT,REST_RECORD,NCID)
+CALL RESTART_UTIL_READ('fldsto',P2FLDSTO,REST_UNIT,REST_RECORD,NCID)
+
+!*** 3. Restore previous-step hydraulic state for Normal Restart
+! Storage-only is used when updated storage is available without previous-step flows.
+IF (.NOT. LSTOONLY) THEN
+  CALL RESTART_UTIL_READ('rivout_pre',D2RIVOUT_PRE,REST_UNIT,REST_RECORD,NCID)
+  D2RIVOUT=D2RIVOUT_PRE
+  CALL RESTART_UTIL_READ('fldout_pre',D2FLDOUT_PRE,REST_UNIT,REST_RECORD,NCID)
+  D2FLDOUT=D2FLDOUT_PRE
+  CALL RESTART_UTIL_READ('rivdph_pre',D2RIVDPH_PRE,REST_UNIT,REST_RECORD,NCID)
+  CALL RESTART_UTIL_READ('fldsto_pre',D2FLDSTO_PRE,REST_UNIT,REST_RECORD,NCID)
+ENDIF
+
+!*** 4. Restore optional scheme states and bifurcation flow
+IF (LGDWDLY) CALL RESTART_UTIL_READ('gdwsto',P2GDWSTO,REST_UNIT,REST_RECORD,NCID)
+IF (LDAMOUT) CALL RESTART_UTIL_READ('damsto',P2DAMSTO,REST_UNIT,REST_RECORD,NCID)
+IF (LLEVEE) CALL RESTART_UTIL_READ('levsto',P2LEVSTO,REST_UNIT,REST_RECORD,NCID)
+IF (LPTHOUT) CALL RESTART_UTIL_READ_PTH(NCID)
+CALL RESTART_UTIL_CLOSE_READ(REST_UNIT,NCID)
+
+!*** 5. Seed previous floodplain storage for Storage-only initialization
+! This mode starts from supplied storage and does not reproduce a saved full step state.
+IF (LSTOONLY) D2FLDSTO_PRE(:,:)=REAL(P2FLDSTO(:,:),KIND=JPRB)
+
+END SUBROUTINE CMF_RESTART_INIT
+!####################################################################
+
+
+
+!####################################################################
+SUBROUTINE CMF_RESTART_WRITE
+! Write model state after the current step when its configured Restart time is due.
+! Called from CMF_DRV_ADVANCE and the synchronized HeatLink driver.
+USE YOS_CMF_TIME,   ONLY: KSTEP, NSTEPS, JYYYYMMDD, JHHMM, JDD, JHOUR, JMIN
+USE YOS_CMF_PROG,   ONLY: P2RIVSTO, P2FLDSTO, D2RIVOUT_PRE, D2FLDOUT_PRE
+USE YOS_CMF_PROG,   ONLY: D2RIVDPH_PRE, D2FLDSTO_PRE, P2GDWSTO
+USE YOS_CMF_PROG,   ONLY: P2DAMSTO, P2LEVSTO
+IMPLICIT NONE
+INTEGER(KIND=JPIM) :: IREST, REST_UNIT, REST_RECORD, NCID
+CHARACTER(LEN=256) :: CFILE, CDATE
+!================================================
+!*** 1. Check whether this step is a configured Restart time
+IREST=0
+IF (IFRQ_RST>=0 .AND. KSTEP==NSTEPS) IREST=1
+IF (IFRQ_RST>=1 .AND. IFRQ_RST<=24) THEN
+  IF (MOD(JHOUR,IFRQ_RST)==0 .AND. JMIN==0) IREST=1
+ENDIF
+IF (IFRQ_RST==30) THEN
+  IF (JDD==1 .AND. JHOUR==0 .AND. JMIN==0) IREST=1
+ENDIF
+IF (IREST/=1) RETURN
+
+WRITE(LOGNAM,*) ""
+WRITE(LOGNAM,*) "!---------------------!"
+WRITE(LOGNAM,*) 'CMF::RESTART_WRITE: write time: ', JYYYYMMDD, JHHMM
+
+!*** 2. Open the selected Restart representation
+CALL RESTART_UTIL_OPEN_WRITE(CFILE,CDATE,REST_UNIT,REST_RECORD,NCID)
+
+!*** 3. Save river and floodplain storage in every Restart mode
+CALL RESTART_UTIL_WRITE('rivsto',P2RIVSTO,REST_UNIT,REST_RECORD,NCID)
+CALL RESTART_UTIL_WRITE('fldsto',P2FLDSTO,REST_UNIT,REST_RECORD,NCID)
+
+!*** 4. Save previous-step fields for Normal Restart
+IF (.NOT. LSTOONLY) THEN
+  CALL RESTART_UTIL_WRITE('rivout_pre',D2RIVOUT_PRE,REST_UNIT,REST_RECORD,NCID)
+  CALL RESTART_UTIL_WRITE('fldout_pre',D2FLDOUT_PRE,REST_UNIT,REST_RECORD,NCID)
+  CALL RESTART_UTIL_WRITE('rivdph_pre',D2RIVDPH_PRE,REST_UNIT,REST_RECORD,NCID)
+  CALL RESTART_UTIL_WRITE('fldsto_pre',D2FLDSTO_PRE,REST_UNIT,REST_RECORD,NCID)
+ENDIF
+
+!*** 5. Save optional scheme states and bifurcation flow
+IF (LGDWDLY) CALL RESTART_UTIL_WRITE('gdwsto',P2GDWSTO,REST_UNIT,REST_RECORD,NCID)
+IF (LDAMOUT) CALL RESTART_UTIL_WRITE('damsto',P2DAMSTO,REST_UNIT,REST_RECORD,NCID)
+IF (LLEVEE) CALL RESTART_UTIL_WRITE('levsto',P2LEVSTO,REST_UNIT,REST_RECORD,NCID)
+IF (LPTHOUT) CALL RESTART_UTIL_WRITE_PTH(CDATE,NCID)
+CALL RESTART_UTIL_CLOSE_WRITE(REST_UNIT,NCID,CFILE)
+
+END SUBROUTINE CMF_RESTART_WRITE
+!####################################################################
+
+
+
+!####################################################################
+LOGICAL FUNCTION restart_is_write_time()
+! Report whether the configured Restart time is due for coupled helpers.
+! MAIN uses this query to synchronize HeatLink Restart writes after its update.
+USE YOS_CMF_TIME, ONLY: KSTEP, NSTEPS, JDD, JHOUR, JMIN
+IMPLICIT NONE
+!================================================
+restart_is_write_time=.FALSE.
+IF (IFRQ_RST>=0 .AND. KSTEP==NSTEPS) restart_is_write_time=.TRUE.
+IF (IFRQ_RST>=1 .AND. IFRQ_RST<=24) THEN
+  IF (MOD(JHOUR,IFRQ_RST)==0 .AND. JMIN==0) restart_is_write_time=.TRUE.
+ENDIF
+IF (IFRQ_RST==30) THEN
+  IF (JDD==1 .AND. JHOUR==0 .AND. JMIN==0) restart_is_write_time=.TRUE.
+ENDIF
+END FUNCTION restart_is_write_time
+!####################################################################
+
+
+
+
+!####################################################################
+! Private Restart implementation utilities
+! -- RESTART_UTIL_OPEN_READ / CLOSE_READ : Open and close the selected input
+! -- RESTART_UTIL_READ : Read one named map state through the kind-specific generic
+! -- RESTART_UTIL_READ_PTH : Read bifurcation companion state and validate identity
+! -- RESTART_UTIL_OPEN_WRITE / CLOSE_WRITE : Create and finalize the selected output
+! -- RESTART_UTIL_WRITE : Write one named map state through the kind-specific generic
+! -- RESTART_UTIL_WRITE_PTH : Write bifurcation companion state
+!####################################################################
+SUBROUTINE RESTART_UTIL_OPEN_READ(CFILE,REST_UNIT,REST_RECORD,NCID)
+! Open the selected representation and validate configured bifurcation path identity.
+USE YOS_CMF_INPUT, ONLY: TMPNAM, NX, NY
+USE CMF_UTILS_MOD, ONLY: INQUIRE_FID
+IMPLICIT NONE
+CHARACTER(LEN=*),INTENT(IN) :: CFILE
+INTEGER(KIND=JPIM),INTENT(OUT) :: REST_UNIT, REST_RECORD, NCID
+!================================================
+REST_RECORD=0
+REST_UNIT=0
+NCID=0
+IF (LRESTCDF) THEN
+#ifdef UseCDF_CMF
+  CALL RESTART_UTIL_OPEN_READ_CDF(CFILE,NCID)
+#endif
+ELSE
+  REST_UNIT=INQUIRE_FID()
+  TMPNAM=REST_UNIT
+  IF (LRESTDBL) THEN
+    OPEN(REST_UNIT,FILE=CFILE,FORM='UNFORMATTED',ACCESS='DIRECT',RECL=8*NX*NY)
+  ELSE
+    OPEN(REST_UNIT,FILE=CFILE,FORM='UNFORMATTED',ACCESS='DIRECT',RECL=4*NX*NY)
+  ENDIF
+ENDIF
+END SUBROUTINE RESTART_UTIL_OPEN_READ
+!####################################################################
+SUBROUTINE RESTART_UTIL_CLOSE_READ(REST_UNIT,NCID)
+! Close the selected Restart input after all model states have been restored.
+IMPLICIT NONE
+INTEGER(KIND=JPIM),INTENT(IN) :: REST_UNIT, NCID
+!================================================
+IF (LRESTCDF) THEN
+#ifdef UseCDF_CMF
+  CALL RESTART_UTIL_CLOSE_CDF(NCID)
+#endif
+ELSE
+  CLOSE(REST_UNIT)
+ENDIF
+END SUBROUTINE RESTART_UTIL_CLOSE_READ
+!####################################################################
+SUBROUTINE RESTART_UTIL_READ_R4(NAME,ARRAY,REST_UNIT,REST_RECORD,NCID)
+! Preserve single-precision model state while sharing the double-precision reader.
+USE YOS_CMF_MAP, ONLY: NSEQMAX
+IMPLICIT NONE
+CHARACTER(LEN=*),INTENT(IN) :: NAME
+REAL(KIND=JPRM),INTENT(OUT) :: ARRAY(NSEQMAX,1)
+INTEGER(KIND=JPIM),INTENT(IN) :: REST_UNIT, NCID
+INTEGER(KIND=JPIM),INTENT(INOUT) :: REST_RECORD
+REAL(KIND=JPRD) :: WORK(NSEQMAX,1)
+!================================================
+CALL RESTART_UTIL_READ_R8(NAME,WORK,REST_UNIT,REST_RECORD,NCID)
+ARRAY=REAL(WORK,KIND=JPRM)
+END SUBROUTINE RESTART_UTIL_READ_R4
+!####################################################################
+SUBROUTINE RESTART_UTIL_READ_R8(NAME,ARRAY,REST_UNIT,REST_RECORD,NCID)
+! Read one named map state from Binary records or a NetCDF variable.
+USE YOS_CMF_MAP, ONLY: NSEQMAX
+IMPLICIT NONE
+CHARACTER(LEN=*),INTENT(IN) :: NAME
+REAL(KIND=JPRD),INTENT(OUT) :: ARRAY(NSEQMAX,1)
+INTEGER(KIND=JPIM),INTENT(IN) :: REST_UNIT, NCID
+INTEGER(KIND=JPIM),INTENT(INOUT) :: REST_RECORD
+!================================================
+IF (LRESTCDF) THEN
+#ifdef UseCDF_CMF
+  CALL RESTART_UTIL_READ_MAP_CDF(NAME,ARRAY,NCID)
+#endif
+ELSE
+  CALL RESTART_UTIL_READ_MAP(ARRAY,REST_UNIT,REST_RECORD)
+ENDIF
+END SUBROUTINE RESTART_UTIL_READ_R8
+!####################################################################
+SUBROUTINE RESTART_UTIL_READ_MAP(ARRAY,REST_UNIT,REST_RECORD)
+! Read one Binary map-grid record and vectorize it at internal double precision.
+USE YOS_CMF_INPUT, ONLY: NX, NY
+USE YOS_CMF_MAP,   ONLY: NSEQMAX
+USE CMF_UTILS_MOD, ONLY: mapP2vecP
+IMPLICIT NONE
+REAL(KIND=JPRD),INTENT(OUT) :: ARRAY(NSEQMAX,1)
+INTEGER(KIND=JPIM),INTENT(IN) :: REST_UNIT
+INTEGER(KIND=JPIM),INTENT(INOUT) :: REST_RECORD
+REAL(KIND=JPRM) :: R2TEMP(NX,NY)
+REAL(KIND=JPRD) :: P2TEMP(NX,NY)
+!================================================
+REST_RECORD=REST_RECORD+1
+IF (LRESTDBL) THEN
+  READ(REST_UNIT,REC=REST_RECORD) P2TEMP
+ELSE
+  READ(REST_UNIT,REC=REST_RECORD) R2TEMP
+  P2TEMP=R2TEMP
+ENDIF
+CALL mapP2vecP(P2TEMP,ARRAY)
+END SUBROUTINE RESTART_UTIL_READ_MAP
+!####################################################################
+SUBROUTINE RESTART_UTIL_READ_PTH(NCID)
+! Restore previous-step bifurcation flow in Normal Restart mode.
+USE YOS_CMF_INPUT, ONLY: TMPNAM
+USE YOS_CMF_MAP,   ONLY: NPTHOUT, NPTHLEV
+USE YOS_CMF_PROG,  ONLY: D1PTHFLW_PRE
+USE CMF_UTILS_MOD, ONLY: INQUIRE_FID
+IMPLICIT NONE
+INTEGER(KIND=JPIM),INTENT(IN) :: NCID
+INTEGER(KIND=JPIM) :: PATH_UNIT
+REAL(KIND=JPRM) :: R1PTH(NPTHOUT,NPTHLEV)
+REAL(KIND=JPRD) :: P1PTH(NPTHOUT,NPTHLEV)
+!================================================
+IF (.NOT. LPTHOUT) RETURN
+IF (LRESTCDF) THEN
+  IF (.NOT. LSTOONLY) THEN
+#ifdef UseCDF_CMF
+    CALL RESTART_UTIL_READ_PTH_CDF(NCID)
+#endif
+  ENDIF
+ELSEIF (.NOT. LSTOONLY) THEN
+  PATH_UNIT=INQUIRE_FID()
+  TMPNAM=PATH_UNIT
+  IF (LRESTDBL) THEN
+    OPEN(PATH_UNIT,FILE=TRIM(CRESTSTO)//'.pth',FORM='UNFORMATTED',ACCESS='DIRECT', &
+         RECL=8*NPTHOUT*NPTHLEV)
+    READ(PATH_UNIT,REC=1) P1PTH
+    CLOSE(PATH_UNIT)
+    D1PTHFLW_PRE=REAL(P1PTH,KIND=JPRB)
+  ELSE
+    OPEN(PATH_UNIT,FILE=TRIM(CRESTSTO)//'.pth',FORM='UNFORMATTED',ACCESS='DIRECT', &
+         RECL=4*NPTHOUT*NPTHLEV)
+    READ(PATH_UNIT,REC=1) R1PTH
+    CLOSE(PATH_UNIT)
+    D1PTHFLW_PRE=R1PTH
+  ENDIF
+ENDIF
+END SUBROUTINE RESTART_UTIL_READ_PTH
+!####################################################################
+SUBROUTINE RESTART_UTIL_OPEN_WRITE(CFILE,CDATE,REST_UNIT,REST_RECORD,NCID)
+! Create a dated Binary or NetCDF Restart container and define its schema.
+USE YOS_CMF_INPUT, ONLY: TMPNAM, NX, NY
+USE YOS_CMF_TIME,  ONLY: JYYYYMMDD, JHOUR
+USE YOS_CMF_MAP,   ONLY: REGIONTHIS
+USE CMF_UTILS_MOD, ONLY: INQUIRE_FID
+IMPLICIT NONE
+CHARACTER(LEN=*),INTENT(OUT) :: CFILE, CDATE
+INTEGER(KIND=JPIM),INTENT(OUT) :: REST_UNIT, REST_RECORD, NCID
+!================================================
+WRITE(CDATE,'(I8.8,I2.2)') JYYYYMMDD,JHOUR
+IF (LRESTCDF) THEN
+  CFILE=TRIM(CRESTDIR)//TRIM(CVNREST)//TRIM(CDATE)//TRIM(CSUFCDF)
+  WRITE(LOGNAM,*) 'CMF::RESTART_WRITE: creating NetCDF Restart: ',TRIM(CFILE)
+  NCID=0
+#ifdef UseCDF_CMF
+  CALL RESTART_UTIL_DEFINE_CDF(CFILE,NCID)
+#endif
+  REST_UNIT=0
+ELSE
+  CFILE=TRIM(CRESTDIR)//TRIM(CVNREST)//TRIM(CDATE)//TRIM(CSUFBIN)
+  WRITE(LOGNAM,*) 'CMF::RESTART_WRITE: Binary Restart file: ',TRIM(CFILE)
+  REST_UNIT=INQUIRE_FID()
+  TMPNAM=REST_UNIT
+  IF (REGIONTHIS==1) THEN
+    IF (LRESTDBL) THEN
+      OPEN(REST_UNIT,FILE=CFILE,FORM='UNFORMATTED',ACCESS='DIRECT',RECL=8*NX*NY)
+    ELSE
+      OPEN(REST_UNIT,FILE=CFILE,FORM='UNFORMATTED',ACCESS='DIRECT',RECL=4*NX*NY)
+    ENDIF
+  ENDIF
+  NCID=0
+ENDIF
+REST_RECORD=0
+END SUBROUTINE RESTART_UTIL_OPEN_WRITE
+!####################################################################
+SUBROUTINE RESTART_UTIL_WRITE_R4(NAME,ARRAY,REST_UNIT,REST_RECORD,NCID)
+! Preserve single-precision model state while sharing the double-precision writer.
+USE YOS_CMF_MAP, ONLY: NSEQMAX
+IMPLICIT NONE
+CHARACTER(LEN=*),INTENT(IN) :: NAME
+REAL(KIND=JPRM),INTENT(IN) :: ARRAY(NSEQMAX,1)
+INTEGER(KIND=JPIM),INTENT(IN) :: REST_UNIT, NCID
+INTEGER(KIND=JPIM),INTENT(INOUT) :: REST_RECORD
+REAL(KIND=JPRD) :: WORK(NSEQMAX,1)
+!================================================
+WORK=REAL(ARRAY,KIND=JPRD)
+CALL RESTART_UTIL_WRITE_R8(NAME,WORK,REST_UNIT,REST_RECORD,NCID)
+END SUBROUTINE RESTART_UTIL_WRITE_R4
+!####################################################################
+SUBROUTINE RESTART_UTIL_WRITE_R8(NAME,ARRAY,REST_UNIT,REST_RECORD,NCID)
+! Write one named map state in the selected file representation.
+USE YOS_CMF_MAP,   ONLY: NSEQMAX
+IMPLICIT NONE
+CHARACTER(LEN=*),INTENT(IN) :: NAME
+REAL(KIND=JPRD),INTENT(IN) :: ARRAY(NSEQMAX,1)
+INTEGER(KIND=JPIM),INTENT(IN) :: REST_UNIT, NCID
+INTEGER(KIND=JPIM),INTENT(INOUT) :: REST_RECORD
+!================================================
+IF (LRESTCDF) THEN
+#ifdef UseCDF_CMF
+  CALL RESTART_UTIL_WRITE_MAP_CDF(NAME,ARRAY,NCID)
+#endif
+ELSE
+  CALL RESTART_UTIL_WRITE_MAP(ARRAY,REST_UNIT,REST_RECORD)
+ENDIF
+END SUBROUTINE RESTART_UTIL_WRITE_R8
+!####################################################################
+SUBROUTINE RESTART_UTIL_WRITE_MAP(ARRAY,REST_UNIT,REST_RECORD)
+! Convert one vector field to a Binary map record at LRESTDBL precision.
+USE YOS_CMF_INPUT, ONLY: NX, NY
+USE YOS_CMF_MAP,   ONLY: REGIONTHIS, NSEQMAX
+USE CMF_UTILS_MOD, ONLY: vecP2mapP, vecP2mapR
+#ifdef UseMPI_CMF
+USE CMF_CTRL_MPI_MOD, ONLY: CMF_MPI_AllReduce_R2MAP, CMF_MPI_AllReduce_P2MAP
+#endif
+IMPLICIT NONE
+REAL(KIND=JPRD),INTENT(IN) :: ARRAY(NSEQMAX,1)
+INTEGER(KIND=JPIM),INTENT(IN) :: REST_UNIT
+INTEGER(KIND=JPIM),INTENT(INOUT) :: REST_RECORD
+REAL(KIND=JPRM) :: R2TEMP(NX,NY)
+REAL(KIND=JPRD) :: P2TEMP(NX,NY)
+!================================================
+REST_RECORD=REST_RECORD+1
+IF (LRESTDBL) THEN
+  CALL vecP2mapP(ARRAY,P2TEMP)
+#ifdef UseMPI_CMF
+  CALL CMF_MPI_AllReduce_P2MAP(P2TEMP)
+#endif
+  IF (REGIONTHIS==1) WRITE(REST_UNIT,REC=REST_RECORD) P2TEMP
+ELSE
+  CALL vecP2mapR(ARRAY,R2TEMP)
+#ifdef UseMPI_CMF
+  CALL CMF_MPI_AllReduce_R2MAP(R2TEMP)
+#endif
+  IF (REGIONTHIS==1) WRITE(REST_UNIT,REC=REST_RECORD) R2TEMP
+ENDIF
+END SUBROUTINE RESTART_UTIL_WRITE_MAP
+!####################################################################
+SUBROUTINE RESTART_UTIL_WRITE_PTH(CDATE,NCID)
+! Write bifurcation flow using its established Binary companion or NetCDF variable.
+USE YOS_CMF_INPUT, ONLY: TMPNAM
+USE YOS_CMF_MAP,   ONLY: REGIONTHIS, NPTHOUT, NPTHLEV
+USE YOS_CMF_PROG,  ONLY: D1PTHFLW_PRE
+USE CMF_UTILS_MOD, ONLY: INQUIRE_FID
+#ifdef UseMPI_CMF
+USE CMF_CTRL_MPI_MOD, ONLY: CMF_MPI_AllReduce_R1PTH, CMF_MPI_AllReduce_P1PTH
+#endif
+IMPLICIT NONE
+CHARACTER(LEN=*),INTENT(IN) :: CDATE
+INTEGER(KIND=JPIM),INTENT(IN) :: NCID
+INTEGER(KIND=JPIM) :: PATH_UNIT
+CHARACTER(LEN=256) :: CFILE
+REAL(KIND=JPRM) :: R1PTH(NPTHOUT,NPTHLEV)
+REAL(KIND=JPRD) :: P1PTH(NPTHOUT,NPTHLEV)
+!================================================
+IF (LRESTCDF) THEN
+#ifdef UseCDF_CMF
+  CALL RESTART_UTIL_WRITE_PTH_CDF(NCID)
+#endif
+  RETURN
+ENDIF
+CFILE=TRIM(CRESTDIR)//TRIM(CVNREST)//TRIM(CDATE)//TRIM(CSUFBIN)//'.pth'
+WRITE(LOGNAM,*) 'RESTART_UTIL_WRITE_PTH: Binary bifurcation companion: ',TRIM(CFILE)
+IF (LRESTDBL) THEN
+  P1PTH=D1PTHFLW_PRE
+#ifdef UseMPI_CMF
+  CALL CMF_MPI_AllReduce_P1PTH(P1PTH)
+#endif
+  IF (REGIONTHIS==1) THEN
+    PATH_UNIT=INQUIRE_FID()
+    TMPNAM=PATH_UNIT
+    OPEN(PATH_UNIT,FILE=CFILE,FORM='UNFORMATTED',ACCESS='DIRECT',RECL=8*NPTHOUT*NPTHLEV)
+    WRITE(PATH_UNIT,REC=1) P1PTH
+    CLOSE(PATH_UNIT)
+  ENDIF
+ELSE
+  R1PTH=REAL(D1PTHFLW_PRE,KIND=JPRM)
+#ifdef UseMPI_CMF
+  CALL CMF_MPI_AllReduce_R1PTH(R1PTH)
+#endif
+  IF (REGIONTHIS==1) THEN
+    PATH_UNIT=INQUIRE_FID()
+    TMPNAM=PATH_UNIT
+    OPEN(PATH_UNIT,FILE=CFILE,FORM='UNFORMATTED',ACCESS='DIRECT',RECL=4*NPTHOUT*NPTHLEV)
+    WRITE(PATH_UNIT,REC=1) R1PTH
+    CLOSE(PATH_UNIT)
+  ENDIF
+ENDIF
+END SUBROUTINE RESTART_UTIL_WRITE_PTH
+!####################################################################
+SUBROUTINE RESTART_UTIL_CLOSE_WRITE(REST_UNIT,NCID,CFILE)
+! Sync and close the selected Restart output representation.
+#ifdef UseCDF_CMF
+USE NETCDF
+USE YOS_CMF_MAP, ONLY: REGIONTHIS
+USE CMF_UTILS_MOD, ONLY: NCERROR
+#endif
+IMPLICIT NONE
+INTEGER(KIND=JPIM),INTENT(IN) :: REST_UNIT, NCID
+CHARACTER(LEN=*),INTENT(IN) :: CFILE
+!================================================
+IF (LRESTCDF) THEN
+#ifdef UseCDF_CMF
+  IF (REGIONTHIS==1) THEN
+    CALL NCERROR(NF90_SYNC(NCID))
+    CALL NCERROR(NF90_CLOSE(NCID))
+  ENDIF
+#endif
+ELSE
+  CLOSE(REST_UNIT)
+ENDIF
+WRITE(LOGNAM,*) 'CMF::RESTART_WRITE: completed Restart: ',TRIM(CFILE)
+END SUBROUTINE RESTART_UTIL_CLOSE_WRITE
+!####################################################################
+#ifdef UseCDF_CMF
+SUBROUTINE RESTART_UTIL_OPEN_READ_CDF(CFILE,NCID)
+! Open NetCDF input and validate path identity when bifurcation is active.
+#ifdef UseCDF_CMF
+USE NETCDF
+USE YOS_CMF_INPUT, ONLY: NX, NY
+USE YOS_CMF_MAP, ONLY: NPTHOUT, NPTHLEV, PTH_ID, PTH_IX, PTH_IY, PTH_JX, PTH_JY
+USE CMF_UTILS_MOD, ONLY: NCERROR
+#endif
+IMPLICIT NONE
+CHARACTER(LEN=*),INTENT(IN) :: CFILE
+INTEGER(KIND=JPIM),INTENT(OUT) :: NCID
+#ifdef UseCDF_CMF
+INTEGER(KIND=JPIM) :: STATUS, PATHID, LAYERID, PATHLEN, LAYERLEN, NFOUND, I, IPTH
+INTEGER(KIND=JPIM) :: VARID(5), ID_DATA(NPTHOUT), XTYPE, NDIMS, DIMIDS(NF90_MAX_VAR_DIMS)
+INTEGER(KIND=JPIM),ALLOCATABLE :: MAP_DATA(:,:)
+CHARACTER(LEN=8),PARAMETER :: PATH_NAMES(5)=[CHARACTER(LEN=8) :: 'pth_id','ix','iy','jx','jy']
+#endif
+!================================================
+#ifdef UseCDF_CMF
+WRITE(LOGNAM,*) 'RESTART_UTIL_OPEN_READ_CDF: NetCDF Restart file: ',TRIM(CFILE)
+CALL NCERROR(NF90_OPEN(CFILE,NF90_NOWRITE,NCID),'OPENING '//TRIM(CFILE))
+IF (.NOT. LPTHOUT) RETURN
+
+! Prevent same-sized but differently ordered path tables from remapping saved flows.
+CALL NCERROR(NF90_INQ_DIMID(NCID,'NPTHOUT',PATHID),'finding pathway count dimension')
+CALL NCERROR(NF90_INQ_DIMID(NCID,'NPTHLEV',LAYERID),'finding pathway layer dimension')
+CALL NCERROR(NF90_INQUIRE_DIMENSION(NCID,PATHID,LEN=PATHLEN),'reading pathway count dimension')
+CALL NCERROR(NF90_INQUIRE_DIMENSION(NCID,LAYERID,LEN=LAYERLEN),'reading pathway layer dimension')
+IF (PATHLEN/=NPTHOUT .OR. LAYERLEN/=NPTHLEV) THEN
+  WRITE(LOGNAM,*) 'ERROR [RESTART_UTIL_OPEN_READ_CDF]: bifurcation dimensions differ: restart=', &
+                  PATHLEN,LAYERLEN,' current map=',NPTHOUT,NPTHLEV
+  STOP 9
+ENDIF
+NFOUND=0
+DO I=1,SIZE(PATH_NAMES)
+  STATUS=NF90_INQ_VARID(NCID,TRIM(PATH_NAMES(I)),VARID(I))
+  IF (STATUS==NF90_NOERR) NFOUND=NFOUND+1
+ENDDO
+IF (NFOUND==0) THEN
+  WRITE(LOGNAM,*) 'WARNING [RESTART_UTIL_OPEN_READ_CDF]: legacy Restart has no bifurcation path IDs; '// &
+                  'path correspondence is unverified.'
+  RETURN
+ELSEIF (NFOUND/=SIZE(PATH_NAMES)) THEN
+  WRITE(LOGNAM,*) 'ERROR [RESTART_UTIL_OPEN_READ_CDF]: partial bifurcation path identity metadata.'
+  STOP 9
+ENDIF
+ALLOCATE(MAP_DATA(NPTHOUT,5))
+DO I=1,SIZE(PATH_NAMES)
+  CALL NCERROR(NF90_INQUIRE_VARIABLE(NCID,VARID(I),XTYPE=XTYPE,NDIMS=NDIMS,DIMIDS=DIMIDS), &
+               'inspecting '//TRIM(PATH_NAMES(I)))
+  IF (XTYPE/=NF90_INT .OR. NDIMS/=1 .OR. DIMIDS(1)/=PATHID) THEN
+    WRITE(LOGNAM,*) 'ERROR [RESTART_UTIL_OPEN_READ_CDF]: ',TRIM(PATH_NAMES(I)), &
+                    ' must be an int32 variable on the NPTHOUT dimension.'
+    STOP 9
+  ENDIF
+  CALL NCERROR(NF90_GET_VAR(NCID,VARID(I),ID_DATA),'reading '//TRIM(PATH_NAMES(I)))
+  MAP_DATA(:,I)=ID_DATA
+ENDDO
+DO IPTH=1,NPTHOUT
+  IF (MAP_DATA(IPTH,1)/=PTH_ID(IPTH) .OR. MAP_DATA(IPTH,2)/=PTH_IX(IPTH) .OR. &
+      MAP_DATA(IPTH,3)/=PTH_IY(IPTH) .OR. MAP_DATA(IPTH,4)/=PTH_JX(IPTH) .OR. &
+      MAP_DATA(IPTH,5)/=PTH_JY(IPTH)) THEN
+    WRITE(LOGNAM,*) 'ERROR [RESTART_UTIL_OPEN_READ_CDF]: path identity differs at row ',IPTH, &
+      ' restart (id,ix,iy,jx,jy)=',MAP_DATA(IPTH,:), &
+      ' current (id,ix,iy,jx,jy)=',PTH_ID(IPTH),PTH_IX(IPTH),PTH_IY(IPTH),PTH_JX(IPTH),PTH_JY(IPTH)
+    STOP 9
+  ENDIF
+ENDDO
+DEALLOCATE(MAP_DATA)
+#endif
+END SUBROUTINE RESTART_UTIL_OPEN_READ_CDF
+!####################################################################
+SUBROUTINE RESTART_UTIL_CLOSE_CDF(NCID)
+! Close an opened NetCDF Restart file.
+#ifdef UseCDF_CMF
+USE NETCDF
+USE CMF_UTILS_MOD, ONLY: NCERROR
+#endif
+IMPLICIT NONE
+INTEGER(KIND=JPIM),INTENT(IN) :: NCID
+!================================================
+#ifdef UseCDF_CMF
+CALL NCERROR(NF90_CLOSE(NCID))
+#endif
+END SUBROUTINE RESTART_UTIL_CLOSE_CDF
+!####################################################################
+SUBROUTINE RESTART_UTIL_READ_MAP_CDF(NAME,ARRAY,NCID)
+! Read a named Float64 NetCDF map state and convert it to the river vector.
+USE YOS_CMF_MAP, ONLY: NSEQMAX
+#ifdef UseCDF_CMF
+USE NETCDF
+USE YOS_CMF_INPUT, ONLY: NX, NY
+USE CMF_UTILS_MOD, ONLY: NCERROR, mapP2vecP
+#endif
+IMPLICIT NONE
+CHARACTER(LEN=*),INTENT(IN) :: NAME
+INTEGER(KIND=JPIM),INTENT(IN) :: NCID
+REAL(KIND=JPRD),INTENT(OUT) :: ARRAY(NSEQMAX,1)
+#ifdef UseCDF_CMF
+
+INTEGER(KIND=JPIM) :: VARID
+REAL(KIND=JPRD) :: P2TEMP(NX,NY)
+!================================================
+CALL NCERROR(NF90_INQ_VARID(NCID,TRIM(NAME),VARID))
+CALL NCERROR(NF90_GET_VAR(NCID,VARID,P2TEMP,(/1,1,1/),(/NX,NY,1/)))
+CALL mapP2vecP(P2TEMP,ARRAY)
+#endif
+END SUBROUTINE RESTART_UTIL_READ_MAP_CDF
+!####################################################################
+SUBROUTINE RESTART_UTIL_READ_PTH_CDF(NCID)
+! Read Normal Restart bifurcation flow and retain the configured path validity mask.
+#ifdef UseCDF_CMF
+USE NETCDF
+USE YOS_CMF_MAP, ONLY: NPTHOUT, NPTHLEV, PTH_UPST, PTH_DOWN
+USE YOS_CMF_PROG, ONLY: D1PTHFLW_PRE
+USE CMF_UTILS_MOD, ONLY: NCERROR
+#endif
+IMPLICIT NONE
+INTEGER(KIND=JPIM),INTENT(IN) :: NCID
+#ifdef UseCDF_CMF
+INTEGER(KIND=JPIM) :: VARID, IPTH
+REAL(KIND=JPRD) :: P1PTH(NPTHOUT,NPTHLEV)
+!================================================
+CALL NCERROR(NF90_INQ_VARID(NCID,'pthflw_pre',VARID))
+CALL NCERROR(NF90_GET_VAR(NCID,VARID,P1PTH,(/1,1,1/),(/NPTHOUT,NPTHLEV,1/)))
+DO IPTH=1,NPTHOUT
+  IF (PTH_UPST(IPTH)>0 .AND. PTH_DOWN(IPTH)>0) THEN
+    D1PTHFLW_PRE(IPTH,:)=REAL(P1PTH(IPTH,:),KIND=JPRB)
+  ELSE
+    D1PTHFLW_PRE(IPTH,:)=0._JPRB
+  ENDIF
+ENDDO
+#endif
+END SUBROUTINE RESTART_UTIL_READ_PTH_CDF
+!####################################################################
+SUBROUTINE RESTART_UTIL_DEFINE_CDF(CFILE,NCID)
+! Define the existing NetCDF Restart schema, including optional path identity.
+#ifdef UseCDF_CMF
+USE NETCDF
+USE YOS_CMF_INPUT, ONLY: DMIS, NX, NY
+USE YOS_CMF_TIME, ONLY: KMINNEXT, KMINSTART, ISYYYY, ISMM, ISDD, ISHOUR, ISMIN
+USE YOS_CMF_TIME, ONLY: JYYYYMMDD, JHOUR
+USE YOS_CMF_MAP, ONLY: D1LON, D1LAT, REGIONTHIS, NPTHOUT, NPTHLEV
+USE YOS_CMF_MAP, ONLY: PTH_ID, PTH_IX, PTH_IY, PTH_JX, PTH_JY
+USE CMF_UTILS_MOD, ONLY: NCERROR
+#endif
+IMPLICIT NONE
+CHARACTER(LEN=*),INTENT(IN) :: CFILE
+INTEGER(KIND=JPIM),INTENT(OUT) :: NCID
+#ifdef UseCDF_CMF
+CHARACTER(LEN=256) :: CDATE, CTIME
+INTEGER(KIND=JPIM) :: VARID, LATID, LONID, TIMEID, NPTHOUTID, NPTHLEVID, I
+INTEGER(KIND=JPIM),ALLOCATABLE :: PATH_DATA(:,:)
+CHARACTER(LEN=8),PARAMETER :: PATH_NAMES(5)=[CHARACTER(LEN=8) :: 'pth_id','ix','iy','jx','jy']
+REAL(KIND=JPRB) :: XTIME
+!================================================
+NCID=0
+IF (REGIONTHIS/=1) RETURN
+XTIME=REAL((KMINNEXT-KMINSTART),KIND=JPRB)*60._JPRB
+WRITE(CTIME,'(A14,I4.4,A1,I2.2,A1,I2.2,A1,I2.2,A1,I2.2)') &
+  'seconds since ',ISYYYY,'-',ISMM,'-',ISDD,' ',ISHOUR,':',ISMIN
+WRITE(CDATE,'(I8.8,I2.2)') JYYYYMMDD,JHOUR
+CALL NCERROR(NF90_CREATE(CFILE,NF90_NETCDF4,NCID),'CREATING FILE:'//TRIM(CFILE))
+CALL NCERROR(NF90_DEF_DIM(NCID,'time',NF90_UNLIMITED,TIMEID))
+CALL NCERROR(NF90_DEF_DIM(NCID,'lat',NY,LATID))
+CALL NCERROR(NF90_DEF_DIM(NCID,'lon',NX,LONID))
+IF (LPTHOUT) THEN
+  CALL NCERROR(NF90_DEF_DIM(NCID,'NPTHOUT',NPTHOUT,NPTHOUTID))
+  CALL NCERROR(NF90_DEF_DIM(NCID,'NPTHLEV',NPTHLEV,NPTHLEVID))
+  DO I=1,SIZE(PATH_NAMES)
+    CALL NCERROR(NF90_DEF_VAR(NCID,TRIM(PATH_NAMES(I)),NF90_INT,(/NPTHOUTID/),VARID))
+    CALL NCERROR(NF90_PUT_ATT(NCID,VARID,'long_name',TRIM(PATH_NAMES(I))//' bifurcation-path map index'))
+    CALL NCERROR(NF90_PUT_ATT(NCID,VARID,'units','1'))
+    CALL NCERROR(NF90_PUT_ATT(NCID,VARID,'description', &
+      'Configuration-specific path table identity; indices are one-based map grid coordinates.'))
+  ENDDO
+ENDIF
+CALL NCERROR(NF90_DEF_VAR(NCID,'lat',NF90_FLOAT,(/LATID/),VARID))
+CALL NCERROR(NF90_PUT_ATT(NCID,VARID,'long_name','latitude'))
+CALL NCERROR(NF90_PUT_ATT(NCID,VARID,'units','degrees_north'))
+CALL NCERROR(NF90_DEF_VAR(NCID,'lon',NF90_FLOAT,(/LONID/),VARID))
+CALL NCERROR(NF90_PUT_ATT(NCID,VARID,'long_name','longitude'))
+CALL NCERROR(NF90_PUT_ATT(NCID,VARID,'units','degrees_east'))
+CALL NCERROR(NF90_DEF_VAR(NCID,'time',NF90_DOUBLE,(/TIMEID/),VARID))
+CALL NCERROR(NF90_PUT_ATT(NCID,VARID,'long_name','time'))
+CALL NCERROR(NF90_PUT_ATT(NCID,VARID,'units',TRIM(CTIME)))
+
+CALL RESTART_UTIL_DEFINE_MAP_VARIABLE(NCID,'rivsto','river storage','m3',LATID,LONID,TIMEID,DMIS)
+CALL RESTART_UTIL_DEFINE_MAP_VARIABLE(NCID,'fldsto','flood plain storage','m3',LATID,LONID,TIMEID,DMIS)
+IF (.NOT. LSTOONLY) THEN
+  CALL RESTART_UTIL_DEFINE_MAP_VARIABLE(NCID,'rivout_pre','river outflow prev','m3/s',LATID,LONID,TIMEID,DMIS)
+  CALL RESTART_UTIL_DEFINE_MAP_VARIABLE(NCID,'fldout_pre','floodplain outflow prev','m3/s',LATID,LONID,TIMEID,DMIS)
+  CALL RESTART_UTIL_DEFINE_MAP_VARIABLE(NCID,'rivdph_pre','river depth prev','m',LATID,LONID,TIMEID,DMIS)
+  CALL RESTART_UTIL_DEFINE_MAP_VARIABLE(NCID,'fldsto_pre','floodplain storage prev','m3',LATID,LONID,TIMEID,DMIS)
+  IF (LPTHOUT) THEN
+    CALL NCERROR(NF90_DEF_VAR(NCID,'pthflw_pre',NF90_DOUBLE,(/NPTHOUTID,NPTHLEVID,TIMEID/), &
+                              VARID,SHUFFLE=.TRUE.,DEFLATE_LEVEL=3))
+    CALL NCERROR(NF90_PUT_ATT(NCID,VARID,'long_name','bifurcation outflow pre'))
+    CALL NCERROR(NF90_PUT_ATT(NCID,VARID,'units','m3/s'))
+  ENDIF
+ENDIF
+IF (LGDWDLY) CALL RESTART_UTIL_DEFINE_MAP_VARIABLE(NCID,'gdwsto','ground water storage','m3', &
+                                                    LATID,LONID,TIMEID,DMIS)
+IF (LDAMOUT) CALL RESTART_UTIL_DEFINE_MAP_VARIABLE(NCID,'damsto','dam reservoir storage','m3', &
+                                                    LATID,LONID,TIMEID,DMIS)
+IF (LLEVEE) CALL RESTART_UTIL_DEFINE_MAP_VARIABLE(NCID,'levsto','storage exceeds levee protection','m3', &
+                                                    LATID,LONID,TIMEID,DMIS)
+CALL NCERROR(NF90_ENDDEF(NCID))
+CALL NCERROR(NF90_INQ_VARID(NCID,'time',VARID))
+CALL NCERROR(NF90_PUT_VAR(NCID,VARID,XTIME))
+CALL NCERROR(NF90_INQ_VARID(NCID,'lon',VARID),'getting id')
+CALL NCERROR(NF90_PUT_VAR(NCID,VARID,D1LON))
+CALL NCERROR(NF90_INQ_VARID(NCID,'lat',VARID),'getting id')
+CALL NCERROR(NF90_PUT_VAR(NCID,VARID,D1LAT))
+IF (LPTHOUT) THEN
+  ALLOCATE(PATH_DATA(NPTHOUT,5))
+  PATH_DATA(:,1)=PTH_ID
+  PATH_DATA(:,2)=PTH_IX
+  PATH_DATA(:,3)=PTH_IY
+  PATH_DATA(:,4)=PTH_JX
+  PATH_DATA(:,5)=PTH_JY
+  DO I=1,SIZE(PATH_NAMES)
+    CALL NCERROR(NF90_INQ_VARID(NCID,TRIM(PATH_NAMES(I)),VARID))
+    CALL NCERROR(NF90_PUT_VAR(NCID,VARID,PATH_DATA(:,I)))
+  ENDDO
+  DEALLOCATE(PATH_DATA)
+ENDIF
+#endif
+END SUBROUTINE RESTART_UTIL_DEFINE_CDF
+!####################################################################
+SUBROUTINE RESTART_UTIL_DEFINE_MAP_VARIABLE(NCID,NAME,LONG_NAME,UNITS,LATID,LONID,TIMEID,DMIS)
+! Define one compressed Float64 map variable with the established Restart metadata.
+#ifdef UseCDF_CMF
+USE NETCDF
+USE CMF_UTILS_MOD, ONLY: NCERROR
+#endif
+IMPLICIT NONE
+INTEGER(KIND=JPIM),INTENT(IN) :: NCID,LATID,LONID,TIMEID
+CHARACTER(LEN=*),INTENT(IN) :: NAME,LONG_NAME,UNITS
+REAL(KIND=JPRB),INTENT(IN) :: DMIS
+#ifdef UseCDF_CMF
+INTEGER(KIND=JPIM) :: VARID
+!================================================
+CALL NCERROR(NF90_DEF_VAR(NCID,TRIM(NAME),NF90_DOUBLE,(/LONID,LATID,TIMEID/), &
+                          VARID,SHUFFLE=.TRUE.,DEFLATE_LEVEL=3),'Creating Variable '//TRIM(NAME))
+CALL NCERROR(NF90_PUT_ATT(NCID,VARID,'long_name',TRIM(LONG_NAME)))
+CALL NCERROR(NF90_PUT_ATT(NCID,VARID,'units',TRIM(UNITS)))
+CALL NCERROR(NF90_PUT_ATT(NCID,VARID,'_FillValue',REAL(DMIS,KIND=JPRD)))
+#endif
+END SUBROUTINE RESTART_UTIL_DEFINE_MAP_VARIABLE
+!####################################################################
+SUBROUTINE RESTART_UTIL_WRITE_MAP_CDF(NAME,ARRAY,NCID)
+! Gather a named vector field and write its Float64 NetCDF map variable.
+USE YOS_CMF_MAP, ONLY: NSEQMAX
+#ifdef UseCDF_CMF
+USE NETCDF
+USE YOS_CMF_INPUT, ONLY: NX, NY
+USE YOS_CMF_MAP, ONLY: REGIONTHIS
+USE CMF_UTILS_MOD, ONLY: NCERROR, vecP2mapP
+#ifdef UseMPI_CMF
+USE CMF_CTRL_MPI_MOD, ONLY: CMF_MPI_AllReduce_P2MAP
+#endif
+#endif
+IMPLICIT NONE
+CHARACTER(LEN=*),INTENT(IN) :: NAME
+INTEGER(KIND=JPIM),INTENT(IN) :: NCID
+REAL(KIND=JPRD),INTENT(IN) :: ARRAY(NSEQMAX,1)
+#ifdef UseCDF_CMF
+
+INTEGER(KIND=JPIM) :: VARID, STATUS
+REAL(KIND=JPRD) :: P2TEMP(NX,NY)
+!================================================
+CALL vecP2mapP(ARRAY,P2TEMP)
+#ifdef UseMPI_CMF
+CALL CMF_MPI_AllReduce_P2MAP(P2TEMP)
+#endif
+IF (REGIONTHIS==1) THEN
+  STATUS=NF90_INQ_VARID(NCID,TRIM(NAME),VARID)
+  IF (STATUS==NF90_NOERR) CALL NCERROR(NF90_PUT_VAR(NCID,VARID,P2TEMP,(/1,1,1/),(/NX,NY,1/)))
+ENDIF
+#endif
+END SUBROUTINE RESTART_UTIL_WRITE_MAP_CDF
+!####################################################################
+SUBROUTINE RESTART_UTIL_WRITE_PTH_CDF(NCID)
+! Gather and write Normal Restart bifurcation flow to its Float64 NetCDF variable.
+#ifdef UseCDF_CMF
+USE NETCDF
+USE YOS_CMF_MAP, ONLY: REGIONTHIS, NPTHOUT, NPTHLEV
+USE YOS_CMF_PROG, ONLY: D1PTHFLW_PRE
+USE CMF_UTILS_MOD, ONLY: NCERROR
+#ifdef UseMPI_CMF
+USE CMF_CTRL_MPI_MOD, ONLY: CMF_MPI_AllReduce_P1PTH
+#endif
+#endif
+IMPLICIT NONE
+INTEGER(KIND=JPIM),INTENT(IN) :: NCID
+#ifdef UseCDF_CMF
+INTEGER(KIND=JPIM) :: VARID
+REAL(KIND=JPRD) :: P1PTH(NPTHOUT,NPTHLEV)
+!================================================
+IF (LSTOONLY) RETURN
+P1PTH=D1PTHFLW_PRE
+#ifdef UseMPI_CMF
+CALL CMF_MPI_AllReduce_P1PTH(P1PTH)
+#endif
+IF (REGIONTHIS==1) THEN
+  CALL NCERROR(NF90_INQ_VARID(NCID,'pthflw_pre',VARID))
+  CALL NCERROR(NF90_PUT_VAR(NCID,VARID,P1PTH,(/1,1,1/),(/NPTHOUT,NPTHLEV,1/)))
+ENDIF
+#endif
+END SUBROUTINE RESTART_UTIL_WRITE_PTH_CDF
+!####################################################################
+#endif
+END MODULE CMF_CTRL_RESTART_MOD

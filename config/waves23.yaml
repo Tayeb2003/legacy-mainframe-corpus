@@ -1,0 +1,19 @@
+version: 1
+name: wave23-gap-filler-s
+description: GEOS analysis/chemistry/radiation GridComps (Apache-2.0). Authorized by sources/approvals/bulk-wave5-9.json.
+sources:
+  - source_id: geosana-gridcomp
+    access: github
+    repo: GEOS-ESM/GEOSana_GridComp
+    branch: develop
+    max_bytes: 150000000
+  - source_id: geoschem-gridcomp
+    access: github
+    repo: GEOS-ESM/GEOSchem_GridComp
+    branch: develop
+    max_bytes: 80000000
+  - source_id: geosradiation-gridcomp
+    access: github
+    repo: GEOS-ESM/GEOSradiation_GridComp
+    branch: main
+    max_bytes: 500000000

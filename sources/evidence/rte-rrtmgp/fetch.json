@@ -1,0 +1,12 @@
+{
+  "access": "github-archive",
+  "branch": "master",
+  "bytes": 35617663,
+  "commit": "ddf82a25a3a59a8f0fe904b69181cb7bd99881fb",
+  "files_extracted": 136,
+  "repo": "E3SM-Project/rte-rrtmgp",
+  "retrieved_at": "2026-12-08T01:46:14Z",
+  "sha256": "e56df4681eb971f39e5a1812584a43c448d3d89c628b37d3fc1e74ea8573d801",
+  "source_id": "rte-rrtmgp",
+  "url": "https://codeload.github.com/E3SM-Project/rte-rrtmgp/tar.gz/ddf82a25a3a59a8f0fe904b69181cb7bd99881fb"
+}

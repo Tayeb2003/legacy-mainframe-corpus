@@ -1,0 +1,12 @@
+{
+  "access": "github-archive",
+  "branch": "master",
+  "bytes": 103161,
+  "commit": "f0aae61731412c8be89ffbc398f92c705e77ee84",
+  "files_extracted": 50,
+  "repo": "ESCOMP/MOSART",
+  "retrieved_at": "2026-12-08T01:58:37Z",
+  "sha256": "754dfac44ac4b73d5bc2bed6ab5cc7c8a07d6d0e9ca059a68be8ca9f960b2231",
+  "source_id": "mosart",
+  "url": "https://codeload.github.com/ESCOMP/MOSART/tar.gz/f0aae61731412c8be89ffbc398f92c705e77ee84"
+}

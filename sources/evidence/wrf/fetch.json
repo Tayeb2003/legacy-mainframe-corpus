@@ -1,0 +1,12 @@
+{
+  "access": "git-clone",
+  "branch": "master",
+  "bytes": 276341835,
+  "commit": "e209f84a1a811424990a8f2f373a0b77c0d35f0d",
+  "files_extracted": 4942,
+  "repo": "wrf-model/WRF",
+  "retrieved_at": "2026-12-07T16:34:03Z",
+  "source_id": "wrf",
+  "tree_sha": "a6fabccf8cab800467b2e8499ddbee64186fd2f4",
+  "url": "https://github.com/wrf-model/WRF.git"
+}

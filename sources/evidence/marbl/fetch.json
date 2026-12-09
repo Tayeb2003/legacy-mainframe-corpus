@@ -1,0 +1,12 @@
+{
+  "access": "github-archive",
+  "branch": "stable",
+  "bytes": 625249,
+  "commit": "6b2a5e41dc5b0faaf9b600c96432e2487515e878",
+  "files_extracted": 194,
+  "repo": "E3SM-Project/MARBL",
+  "retrieved_at": "2026-12-08T01:46:04Z",
+  "sha256": "087ba218f7f89b0cee01ed90993ea85abde8062a7e73f0100c0a4589937dcdf2",
+  "source_id": "marbl",
+  "url": "https://codeload.github.com/E3SM-Project/MARBL/tar.gz/6b2a5e41dc5b0faaf9b600c96432e2487515e878"
+}

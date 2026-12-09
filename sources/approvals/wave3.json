@@ -1,0 +1,9 @@
+{
+  "wave": "wave3-gap-filler",
+  "max_bytes": 1073741824,
+  "max_requests": 10000,
+  "source_ids": ["e3sm", "openfast"],
+  "license_basis": ["BSD-3-Clause", "Apache-2.0"],
+  "approved_by": "User Instruction",
+  "approved_at": "2026-12-07T16:51:10Z"
+}

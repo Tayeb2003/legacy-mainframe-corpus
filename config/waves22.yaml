@@ -1,0 +1,9 @@
+version: 1
+name: wave22-gap-filler-r
+description: NJOY2016 (BSD-3-Clause-style, njoy/NJOY2016). Authorized by sources/approvals/bulk-wave5-9.json.
+sources:
+  - source_id: njoy
+    access: github
+    repo: njoy/NJOY2016
+    branch: main
+    max_bytes: 500000000

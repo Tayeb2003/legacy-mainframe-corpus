@@ -1,0 +1,15 @@
+{
+  "counts": {
+    "high": 0,
+    "low": 0,
+    "medium": 0,
+    "none": 0,
+    "ok": 200
+  },
+  "findings": [],
+  "human_signoff": "pending",
+  "population": 35243,
+  "reviewer": "automated-audit-2026-12-07",
+  "sample_size": 200,
+  "seed": 20261207
+}

@@ -1,0 +1,11 @@
+{
+  "branch": "master",
+  "bytes": 5040034,
+  "commit": "a156c2f710136730f83d2acfb6b8b3632fb7c290",
+  "files_extracted": 2244,
+  "repo": "ESCOMP/CTSM",
+  "retrieved_at": "2026-12-07T16:15:45Z",
+  "sha256": "fade7c4774f13769454b197c6c1302df338c0308c179207b608fe7714d62e8b2",
+  "source_id": "ctsm",
+  "url": "https://codeload.github.com/ESCOMP/CTSM/tar.gz/a156c2f710136730f83d2acfb6b8b3632fb7c290"
+}

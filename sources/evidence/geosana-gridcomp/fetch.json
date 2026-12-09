@@ -1,0 +1,12 @@
+{
+  "access": "github-archive",
+  "branch": "develop",
+  "bytes": 10058392,
+  "commit": "01dfa8f498fc63d95152174daade9c66411ffed6",
+  "files_extracted": 865,
+  "repo": "GEOS-ESM/GEOSana_GridComp",
+  "retrieved_at": "2026-12-08T02:20:44Z",
+  "sha256": "838879fab6fb16674bcd53c0e70dca63224663274e47e90bee176aa78bbc652e",
+  "source_id": "geosana-gridcomp",
+  "url": "https://codeload.github.com/GEOS-ESM/GEOSana_GridComp/tar.gz/01dfa8f498fc63d95152174daade9c66411ffed6"
+}

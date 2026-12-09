@@ -1,0 +1,12 @@
+{
+  "access": "github-archive",
+  "branch": "main",
+  "bytes": 13176992,
+  "commit": "38ea3449b33e9e8547419ef6959f2df8d1a75c63",
+  "files_extracted": 337,
+  "repo": "NCAR/CM1",
+  "retrieved_at": "2026-12-08T02:17:15Z",
+  "sha256": "f9cc54e263c6c97e9cc10f41047c454dd874553c6cafeecb172988968a4d0769",
+  "source_id": "cm1",
+  "url": "https://codeload.github.com/NCAR/CM1/tar.gz/38ea3449b33e9e8547419ef6959f2df8d1a75c63"
+}

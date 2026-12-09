@@ -1,0 +1,12 @@
+{
+  "access": "github-archive",
+  "branch": "develop",
+  "bytes": 432769,
+  "commit": "29143e220dffe77efff689df54af8ab47bb7198c",
+  "files_extracted": 157,
+  "repo": "GEOS-ESM/GEOSchem_GridComp",
+  "retrieved_at": "2026-12-08T02:20:47Z",
+  "sha256": "9b3f9033309d8e809d2dd13bde9836693ff11bcded038cac2eee4b2f0d9cb90c",
+  "source_id": "geoschem-gridcomp",
+  "url": "https://codeload.github.com/GEOS-ESM/GEOSchem_GridComp/tar.gz/29143e220dffe77efff689df54af8ab47bb7198c"
+}

@@ -1,0 +1,12 @@
+{
+  "access": "github-archive",
+  "branch": "develop",
+  "bytes": 22179234,
+  "commit": "19231ccd626b1a8207ff54a34475611cb1f96f77",
+  "files_extracted": 1234,
+  "repo": "MODFLOW-ORG/mt3d-usgs",
+  "retrieved_at": "2026-12-08T02:17:31Z",
+  "sha256": "81b0f3578221184f40840bc53da40d9f8f8b897bde920ff6e157276fe2035e2f",
+  "source_id": "mt3dms",
+  "url": "https://codeload.github.com/MODFLOW-ORG/mt3d-usgs/tar.gz/19231ccd626b1a8207ff54a34475611cb1f96f77"
+}

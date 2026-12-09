@@ -1,0 +1,12 @@
+{
+  "access": "github-archive",
+  "branch": "master",
+  "bytes": 1203012,
+  "commit": "8f6cc0661bdc67c4f6caabdd4dcd0b8782517435",
+  "files_extracted": 473,
+  "repo": "UW-Hydro/VIC",
+  "retrieved_at": "2026-12-08T02:18:27Z",
+  "sha256": "cfe9906cd114aa4a4a52edd07ff9a6fa76d9ba21e09e02f19c2347f6b3815f27",
+  "source_id": "vic",
+  "url": "https://codeload.github.com/UW-Hydro/VIC/tar.gz/8f6cc0661bdc67c4f6caabdd4dcd0b8782517435"
+}

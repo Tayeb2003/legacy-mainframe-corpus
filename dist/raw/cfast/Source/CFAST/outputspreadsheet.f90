@@ -1,0 +1,1708 @@
+module spreadsheet_routines
+
+    use precision_parameters
+
+    !use exit_routines, only: cfastexit
+    use fire_routines, only : flame_height,location_factor
+    use opening_fractions, only : get_vent_opening
+    use spreadsheet_header_routines
+    use utility_routines, only: ssaddtolist, tointstring
+    
+    use cfast_types, only: fire_type, room_type, detector_type, target_type, vent_type, ssout_type, vent_type
+
+    use cparams, only: u, l, in, out, mxrooms, mxfires, mxdtect, mxtarg, mxhvents, mxfslab, mxvvents, mxmvents, mxleaks, &
+        ns, soot, smoked, mxss, cjetvelocitymin, &
+        n2, o2, co2, co, hcn, hcl, fuel, h2o, soot, ts, &
+        fuel_moles, fuel_Q, fuel_n2, fuel_o2, fuel_co2, fuel_co, fuel_hcn, fuel_hcl, fuel_h2o, fuel_soot
+    
+    use devc_data, only: n_detectors, detectorinfo, n_targets, targetinfo
+    use diag_data, only: radi_verification_flag
+    use fire_data, only: n_fires, fireinfo, sigma_s
+    use room_data, only: n_rooms, roominfo, pressure_ref
+    use setup_data, only: iofilsmvzone, iofilssc, iofilssd, iofilssw, iofilssm, iofilssv, &
+        iofilssdiag, iofilcalc, iofill, ss_out_interval, project, ssoutoptions, errormessage
+    use spreadsheet_output_data, only: n_sscomp, sscompinfo, n_ssdevice, ssdeviceinfo, n_sswall, sswallinfo, n_ssmass, &
+        ssmassinfo, n_ssvent, ssventinfo, outarray
+    use vent_data, only: n_hvents, hventinfo, n_vvents, vventinfo, n_mvents, mventinfo, n_leaks, leakinfo
+
+    implicit none
+    
+    integer, dimension(4), parameter :: iwptr = (/1, 3, 4, 2/)
+
+    private
+
+    public output_spreadsheet, output_spreadsheet_smokeview
+
+    contains
+    
+
+! --------------------------- output_spreadsheet -------------------------------------------
+
+    subroutine output_spreadsheet(time)
+
+    real(eb), intent(in) :: time
+
+    if (ssoutoptions(ichar('C')-ichar('A')+1)>0) call output_spreadsheet_compartments (time)
+    if (ssoutoptions(ichar('D')-ichar('A')+1)>0) call output_spreadsheet_devices (time)
+    if (ssoutoptions(ichar('M')-ichar('A')+1)>0) call output_spreadsheet_masses (time)
+    if (ssoutoptions(ichar('V')-ichar('A')+1)>0) call output_spreadsheet_vents (time)
+    if (ssoutoptions(ichar('W')-ichar('A')+1)>0) call output_spreadsheet_walls (time)
+    
+    if (radi_verification_flag) call output_spreadsheet_diag(time)
+
+    end subroutine output_spreadsheet
+
+! --------------------------- output_spreadsheet_compartments ------------------------------------
+
+    subroutine output_spreadsheet_compartments (time)
+    
+    ! writes compartment-related results to the {project}_compartments.csv file
+    
+    real(eb), intent(in) :: time
+    
+    logical :: firstc = .true.
+    integer :: position, i
+    character(len=35) :: cRoom, cFire, species_units, smoke_units
+    type(room_type), pointer :: roomptr
+    type(fire_type), pointer :: fireptr
+    type(ssout_type), pointer :: ssptr
+    
+    save firstc
+    
+    !initialize header data for spreadsheet
+    if (firstc) then
+        n_sscomp = 0
+        call ssaddtoheader (sscompinfo, n_sscomp, 'Time', 'Simulation Time', 'Time', 's')
+            
+        ! Compartment results
+        do i = 1, n_rooms
+            roomptr => roominfo(i)
+            call toIntString(i,cRoom)
+            call ssaddtoheader (sscompinfo, n_sscomp, 'ULT_'//trim(cRoom), 'Upper Layer Temperature', roomptr%id, 'C')
+            if (.not. roomptr%shaft) then
+                call ssaddtoheader (sscompinfo, n_sscomp, 'LLT_'//trim(cRoom), 'Lower Layer Temperature', roomptr%id, 'C')
+                call ssaddtoheader (sscompinfo, n_sscomp, 'HGT_'//trim(cRoom), 'Layer Height', roomptr%id, 'm')
+            end if
+            call ssaddtoheader (sscompinfo, n_sscomp, 'VOL_'//trim(cRoom), 'Upper Layer Volume', roomptr%id, 'm^3')
+            call ssaddtoheader (sscompinfo, n_sscomp, 'PRS_'//trim(cRoom), 'Pressure', roomptr%id, 'Pa')
+            call ssaddtoheader (sscompinfo, n_sscomp, 'APRS_'//trim(cRoom), 'Absolute Pressure', roomptr%id, 'Pa')
+            species_units = 'mol_frac'
+            smoke_units = 'mg/m^3'
+            call ssaddtoheader (sscompinfo, n_sscomp, 'ULN2_'//trim(cRoom), 'N2 Upper Layer', roomptr%id, species_units)
+            call ssaddtoheader (sscompinfo, n_sscomp, 'ULO2_'//trim(cRoom), 'O2 Upper Layer', roomptr%id, species_units)
+            call ssaddtoheader (sscompinfo, n_sscomp, 'ULCO2_'//trim(cRoom), 'CO2 Upper Layer', roomptr%id, species_units)
+            call ssaddtoheader (sscompinfo, n_sscomp, 'ULCO_'//trim(cRoom), 'CO Upper Layer', roomptr%id, species_units)
+            call ssaddtoheader (sscompinfo, n_sscomp, 'ULHCN_'//trim(cRoom), 'HCN Upper Layer', roomptr%id, species_units)
+            call ssaddtoheader (sscompinfo, n_sscomp, 'ULHCL_'//trim(cRoom), 'HCl Upper Layer', roomptr%id, species_units)
+            call ssaddtoheader (sscompinfo, n_sscomp, 'ULTUHC_'//trim(cRoom), 'Unburned Fuel Upper Layer', roomptr%id, &
+                species_units)
+            call ssaddtoheader (sscompinfo, n_sscomp, 'ULH2O_'//trim(cRoom), 'H2O Upper Layer', roomptr%id, species_units)
+            call ssaddtoheader (sscompinfo, n_sscomp, 'ULOD_'//trim(cRoom), 'Soot Density Upper Layer', roomptr%id, &
+                smoke_units)
+            if (.not. roomptr%shaft) then
+                call ssaddtoheader (sscompinfo, n_sscomp, 'LLN2_'//trim(cRoom), 'N2 Lower Layer', roomptr%id, species_units)
+                call ssaddtoheader (sscompinfo, n_sscomp, 'LLO2_'//trim(cRoom), 'O2 Lower Layer', roomptr%id, species_units)
+                call ssaddtoheader (sscompinfo, n_sscomp, 'LLCO2_'//trim(cRoom), 'CO2 Lower Layer', roomptr%id, species_units)
+                call ssaddtoheader (sscompinfo, n_sscomp, 'LLCO_'//trim(cRoom), 'CO Lower Layer', roomptr%id, species_units)
+                call ssaddtoheader (sscompinfo, n_sscomp, 'LLHCN_'//trim(cRoom), 'HCN Lower Layer', roomptr%id, species_units)
+                call ssaddtoheader (sscompinfo, n_sscomp, 'LLHCL_'//trim(cRoom), 'HCl Lower Layer', roomptr%id, species_units)
+                call ssaddtoheader (sscompinfo, n_sscomp, 'LLTUHC_'//trim(cRoom), 'Unburned Fuel Lower Layer', roomptr%id, &
+                    species_units)
+                call ssaddtoheader (sscompinfo, n_sscomp, 'LLH2O_'//trim(cRoom), 'H2O Lower Layer', roomptr%id, species_units)
+                call ssaddtoheader (sscompinfo, n_sscomp, 'LLOD_'//trim(cRoom), 'Soot Density Lower Layer', roomptr%id, &
+                    smoke_units)
+            end if
+        end do
+        
+        ! Fire results
+        do i = 1, n_fires
+            fireptr => fireinfo(i)
+            call toIntString(i,cFire)
+            call ssaddtoheader (sscompinfo, n_sscomp, 'IGN_'//trim(cFire), 'Ignition', fireptr%id, ' ')
+            call ssaddtoheader (sscompinfo, n_sscomp, 'PLUM_'//trim(cFire), 'Plume Entrainment Rate', fireptr%id, 'kg/s')
+            call ssaddtoheader (sscompinfo, n_sscomp, 'PYROL_'//trim(cFire), 'Pyrolysis Rate', fireptr%id, 'kg/s')
+            call ssaddtoheader (sscompinfo, n_sscomp, 'HRR_E'//trim(cFire), 'HRR Expected', fireptr%id, 'W')
+            call ssaddtoheader (sscompinfo, n_sscomp, 'HRR_'//trim(cFire), 'HRR Actual', fireptr%id, 'W')
+            call ssaddtoheader (sscompinfo, n_sscomp, 'HRRC_'//trim(cFire), 'HRR Convective Actual', fireptr%id, 'W')
+            roomptr => roominfo(fireptr%room)
+            if (.not. roomptr%shaft) then
+                call ssaddtoheader (sscompinfo, n_sscomp, 'HRRL_'//trim(cFire), 'HRR Lower Actual', fireptr%id, 'W')
+                call ssaddtoheader (sscompinfo, n_sscomp, 'HRRU_'//trim(cFire), 'HRR Upper Actual', fireptr%id, 'W')
+            end if
+            call ssaddtoheader (sscompinfo, n_sscomp, 'FLHGT_'//trim(cFire), 'Flame Height', fireptr%id, 'm')
+        end do
+        
+        ! vent jet fire results
+        do i = 1, n_rooms+1
+            if (i==n_rooms+1) then
+                call ssaddtoheader (sscompinfo, n_sscomp, 'DJET_'//'Outside', 'HRR vent jet Fires', 'Outside', 'W')
+            else
+                call toIntString(i,cRoom)
+                roomptr => roominfo(i)
+                call ssaddtoheader (sscompinfo, n_sscomp, 'DJET_'//trim(cRoom), 'HRR vent jet Fires', roomptr%id, 'W')
+            end if
+        end do
+        
+        ! write out header
+        write (iofilssc,"(32767a)") (trim(sscompinfo(i)%short) // ',',i=1,n_sscomp-1),trim(sscompinfo(n_sscomp)%short)
+        write (iofilssc,"(32767a)") (trim(sscompinfo(i)%measurement) // ',',i=1,n_sscomp-1),trim(sscompinfo(n_sscomp)%measurement)
+        write (iofilssc,"(32767a)") (trim(sscompinfo(i)%device) // ',',i=1,n_sscomp-1),trim(sscompinfo(n_sscomp)%device)
+        write (iofilssc,"(32767a)") (trim(sscompinfo(i)%units) // ',',i=1,n_sscomp-1),trim(sscompinfo(n_sscomp)%units)
+        firstc = .false.
+    end if
+
+    !write out spreadsheet values for the current time step
+    position = 0
+    outarray = 0._eb
+    do i = 1, n_sscomp
+        ssptr => sscompinfo(i)
+        call ssaddvaluetooutput (ssptr, time, position, outarray)
+    end do
+    
+    call ssprintresults (iofilssc, position, outarray)
+    
+    end subroutine output_spreadsheet_compartments
+
+! --------------------------- output_spreadsheet_devices ------------------------------------
+
+    subroutine output_spreadsheet_devices (time)
+    
+    ! writes device-related results to the {project}_devices.csv file
+
+    real(eb), intent(in) :: time
+
+    logical :: firstc = .true.
+    integer :: position, i
+    character(len=35) :: cDet
+    type(ssout_type), pointer :: ssptr
+    type(target_type), pointer :: targptr
+    type(detector_type), pointer :: dtectptr
+
+    save firstc
+
+    ! initialize header data for spreadsheet
+    if (firstc) then
+        n_ssdevice = 0
+        call ssaddtoheader (ssdeviceinfo, n_ssdevice, 'Time', 'Simulation Time', 'Time', 's')
+
+        ! targets
+        do i = 1, n_targets
+            call toIntString(i,cDet)
+            targptr => targetinfo(i)
+            ! front surface
+            call ssaddtoheader (ssdeviceinfo, n_ssdevice, 'TRGGAST_'//trim(cDet), 'Target Surrounding Gas Temperature', &
+                targptr%id, 'C')
+            call ssaddtoheader (ssdeviceinfo, n_ssdevice, 'TRGSURT_'//trim(cDet), 'Target Surface Temperature', &
+                targptr%id, 'C')
+            call ssaddtoheader (ssdeviceinfo, n_ssdevice, 'TRGINT_'//trim(cDet), 'Target Internal Temperature', &
+                targptr%id, 'C')
+            call ssaddtoheader (ssdeviceinfo, n_ssdevice, 'TRGFLXI_'//trim(cDet), 'Target Incident Flux', &
+                targptr%id, 'kW/m^2')
+            call ssaddtoheader (ssdeviceinfo, n_ssdevice, 'TRGFLXT_'//trim(cDet), 'Target Net Flux', &
+                targptr%id, 'kW/m^2')
+            call ssaddtoheader (ssdeviceinfo, n_ssdevice, 'TRGULT_'//trim(cDet), 'Target Upper Layer Temperature', &
+                targptr%id, 'C')
+            call ssaddtoheader (ssdeviceinfo, n_ssdevice, 'TRGLLT_'//trim(cDet), 'Target Lower Layer Temperature', &
+                targptr%id, 'C')
+            call ssaddtoheader (ssdeviceinfo, n_ssdevice, 'TRGHGT_'//trim(cDet), 'Target Layer Height', &
+                targptr%id, 'm')
+            call ssaddtoheader (ssdeviceinfo, n_ssdevice, 'TRGPRS_'//trim(cDet), 'Target Pressure', &
+                targptr%id, 'Pa')
+            call ssaddtoheader (ssdeviceinfo, n_ssdevice, 'TRGFLXR_'//trim(cDet), 'Target Radiative Flux', &
+                targptr%id, 'kW/m^2')
+            call ssaddtoheader (ssdeviceinfo, n_ssdevice, 'TRGFLXC_'//trim(cDet), 'Target Convective Flux', &
+                targptr%id, 'kW/m^2')
+            call ssaddtoheader (ssdeviceinfo, n_ssdevice, 'TRGFLXF_'//trim(cDet), 'Target Fire Radiative Flux', &
+                targptr%id, 'kW/m^2')
+            call ssaddtoheader (ssdeviceinfo, n_ssdevice, 'TRGFLXS_'//trim(cDet), 'Target Surface Radiative Flux', &
+                targptr%id, 'kW/m^2')
+            call ssaddtoheader (ssdeviceinfo, n_ssdevice, 'TRGFLXG_'//trim(cDet), 'Target Gas Radiative Flux', &
+                targptr%id, 'kW/m^2')
+            call ssaddtoheader (ssdeviceinfo, n_ssdevice, 'TRGFLXRE_'//trim(cDet), 'Target Radiative Loss Flux', &
+                targptr%id, 'kW/m^2')
+            call ssaddtoheader (ssdeviceinfo, n_ssdevice, 'TRGFLXTG_'//trim(cDet), 'Target Total Gauge Flux', &
+                targptr%id, 'kW/m^2')
+            call ssaddtoheader (ssdeviceinfo, n_ssdevice, 'TRGFLXRG_'//trim(cDet), 'Target Radiative Gauge Flux', &
+                targptr%id, 'kW/m^2')
+            call ssaddtoheader (ssdeviceinfo, n_ssdevice, 'TRGFLXCG_'//trim(cDet), 'Target Convective Gauge Flux', &
+                targptr%id, 'kW/m^2')
+            call ssaddtoheader (ssdeviceinfo, n_ssdevice, 'TRGFLXREG_'//trim(cDet), 'Target Radiative Loss Gauge Flux', &
+                targptr%id, 'kW/m^2')
+            ! back surface
+            call ssaddtoheader (ssdeviceinfo, n_ssdevice, 'B_TRGFLXI_'//trim(cDet), 'Back Target Incident Flux', &
+                targptr%id, 'kW/m^2')
+            call ssaddtoheader (ssdeviceinfo, n_ssdevice, 'B_TRGFLXT_'//trim(cDet), 'Back Target Net Flux', &
+                targptr%id, 'kW/m^2')
+            call ssaddtoheader (ssdeviceinfo, n_ssdevice, 'B_TRGFLXR_'//trim(cDet), 'Back Target Radiative Flux', &
+                targptr%id, 'kW/m^2')
+            call ssaddtoheader (ssdeviceinfo, n_ssdevice, 'B_TRGFLXC_'//trim(cDet), 'Back Target Convective Flux', &
+                targptr%id, 'kW/m^2')
+            call ssaddtoheader (ssdeviceinfo, n_ssdevice, 'B_TRGFLXF_'//trim(cDet), 'Back Target Fire Radiative Flux', &
+                targptr%id, 'kW/m^2')
+            call ssaddtoheader (ssdeviceinfo, n_ssdevice, 'B_TRGFLXS_'//trim(cDet), 'Back Target Surface Radiative Flux', &
+                targptr%id, 'kW/m^2')
+            call ssaddtoheader (ssdeviceinfo, n_ssdevice, 'B_TRGFLXG_'//trim(cDet), 'Back Target Gas Radiative Flux', &
+                targptr%id, 'kW/m^2')
+            call ssaddtoheader (ssdeviceinfo, n_ssdevice, 'B_TRGFLXRE_'//trim(cDet), 'Back Target Radiative Loss Flux', &
+                targptr%id, 'kW/m^2')
+            call ssaddtoheader (ssdeviceinfo, n_ssdevice, 'B_TRGFLXTG_'//trim(cDet), 'Back Target Total Gauge Flux', &
+                targptr%id, 'kW/m^2')
+            call ssaddtoheader (ssdeviceinfo, n_ssdevice, 'B_TRGFLXRG_'//trim(cDet), 'Back Target Radiative Gauge Flux', &
+                targptr%id, 'kW/m^2')
+            call ssaddtoheader (ssdeviceinfo, n_ssdevice, 'B_TRGFLXCG_'//trim(cDet), 'Back Target Convective Gauge Flux', &
+                targptr%id, 'kW/m^2')
+            call ssaddtoheader (ssdeviceinfo, n_ssdevice, 'B_TRGFLXREG_'//trim(cDet), 'Back Target Radiative Loss Gauge Flux', &
+                targptr%id, 'kW/m^2')
+            ! tenability
+            call ssaddtoheader (ssdeviceinfo, n_ssdevice, 'TRGFEDG_'//trim(cDet), 'Target Gas FED', targptr%id, '')
+            call ssaddtoheader (ssdeviceinfo, n_ssdevice, 'TRGDFEDG_'//trim(cDet), 'Target Gas FED Increment', targptr%id, '')
+            call ssaddtoheader (ssdeviceinfo, n_ssdevice, 'TRGFEDH_'//trim(cDet), 'Target Heat FED', targptr%id, '')
+            call ssaddtoheader (ssdeviceinfo, n_ssdevice, 'TRGDFEDH_'//trim(cDet), 'Target Heat FED Increment', targptr%id, '')
+            call ssaddtoheader (ssdeviceinfo, n_ssdevice, 'TRGOBS_'//trim(cDet), 'Target Obscuration', targptr%id, '1/m')
+        end do
+        
+        
+        ! detectors
+        do i = 1, n_detectors
+            call toIntString(i,cDet)
+            dtectptr => detectorinfo(i)
+            if (dtectptr%dtype==smoked) then
+                call ssaddtoheader (ssdeviceinfo, n_ssdevice, 'SENSOD_'//trim(cDet), 'Sensor Obscuration', dtectptr%id, '1/m')
+            else
+                call ssaddtoheader (ssdeviceinfo, n_ssdevice, 'SENST_'//trim(cDet), 'Sensor Temperature', dtectptr%id, 'C')
+            end if
+            call ssaddtoheader (ssdeviceinfo, n_ssdevice, 'SENSACT_'//trim(cDet), 'Sensor Activation', dtectptr%id, '1=yes')
+            call ssaddtoheader (ssdeviceinfo, n_ssdevice, 'SENSGAST_'//trim(cDet), 'Sensor Surrounding Gas Temperature', &
+                dtectptr%id, 'C')
+            call ssaddtoheader (ssdeviceinfo, n_ssdevice, 'SENSGASV_'//trim(cDet), 'Sensor Surrounding Gas Velocity', &
+                dtectptr%id, 'm/s')
+        end do
+
+        ! write out header
+        write (iofilssd,"(32767a)") (trim(ssdeviceinfo(i)%short) // ',',i=1,n_ssdevice-1),trim(ssdeviceinfo(n_ssdevice)%short)
+        write (iofilssd,"(32767a)") (trim(ssdeviceinfo(i)%measurement) // ',',i=1,n_ssdevice-1),&
+            trim(ssdeviceinfo(n_ssdevice)%measurement)
+        write (iofilssd,"(32767a)") (trim(ssdeviceinfo(i)%device) // ',',i=1,n_ssdevice-1),trim(ssdeviceinfo(n_ssdevice)%device)
+        write (iofilssd,"(32767a)") (trim(ssdeviceinfo(i)%units) // ',',i=1,n_ssdevice-1),trim(ssdeviceinfo(n_ssdevice)%units)
+
+        firstc = .false.
+    end if
+
+    ! write out spreadsheet values for the current time step
+    position = 0
+    outarray = 0._eb
+    do i = 1, n_ssdevice
+        ssptr => ssdeviceinfo(i)
+        call ssaddvaluetooutput (ssptr, time, position, outarray)
+    end do
+
+    call ssprintresults (iofilssd, position, outarray)
+
+    end subroutine output_spreadsheet_devices
+
+! --------------------------- output_spreadsheet_masses ------------------------------------
+
+    subroutine output_spreadsheet_masses (time)
+    
+    ! writes layer mass-related results to the {project}_masses.csv file
+    
+    real(eb), intent(in) :: time
+    
+    logical :: firstc = .true.
+    integer :: position, i
+    character(len=35) :: cRoom, cFire
+    type(room_type), pointer :: roomptr
+    type(fire_type), pointer :: fireptr
+    type(ssout_type), pointer :: ssptr
+    
+    save firstc
+    
+    !initialize header data for spreadsheet
+    if (firstc) then
+        n_ssmass = 0
+        call ssaddtoheader (ssmassinfo, n_ssmass, 'Time', 'Simulation Time', 'Time', 's')
+            
+        ! layer mass results
+        do i = 1, n_rooms
+            roomptr => roominfo(i)
+            call toIntString(i,cRoom)
+            call ssaddtoheader (ssmassinfo, n_ssmass, 'ULMN2_'//trim(cRoom), 'N2 Upper Layer Mass', roomptr%id, 'kg')
+            call ssaddtoheader (ssmassinfo, n_ssmass, 'ULMO2_'//trim(cRoom), 'O2 Upper Layer Mass', roomptr%id, 'kg')
+            call ssaddtoheader (ssmassinfo, n_ssmass, 'ULMCO2_'//trim(cRoom), 'CO2 Upper Layer Mass', roomptr%id, 'kg')
+            call ssaddtoheader (ssmassinfo, n_ssmass, 'ULMCO_'//trim(cRoom), 'CO Upper Layer Mass', roomptr%id, 'kg')
+            call ssaddtoheader (ssmassinfo, n_ssmass, 'ULMHCN_'//trim(cRoom), 'HCN Upper Layer Mass', roomptr%id, 'kg')
+            call ssaddtoheader (ssmassinfo, n_ssmass, 'ULMHCL_'//trim(cRoom), 'HCl Upper Layer Mass', roomptr%id, 'kg')
+            call ssaddtoheader (ssmassinfo, n_ssmass, 'ULMTUHC_'//trim(cRoom), 'Unburned Fuel Upper Layer Mass', &
+                roomptr%id, 'kg')
+            call ssaddtoheader (ssmassinfo, n_ssmass, 'ULMH2O_'//trim(cRoom), 'H2O Upper Layer Mass', roomptr%id, 'kg')
+            call ssaddtoheader (ssmassinfo, n_ssmass, 'ULMOD_'//trim(cRoom), 'Soot Upper Layer Mass', &
+                roomptr%id, 'kg')
+            call ssaddtoheader (ssmassinfo, n_ssmass, 'ULMTS_'//trim(cRoom), 'Trace Species Upper Layer Mass', &
+                roomptr%id,'kg')
+            call ssaddtoheader (ssmassinfo, n_ssmass, 'ULMF_'//trim(cRoom), 'Fuel Upper Layer Mass', roomptr%id, 'mole')
+            call ssaddtoheader (ssmassinfo, n_ssmass, 'ULPQ_'//trim(cRoom), 'Potential Total Heat Upper Layer', &
+                roomptr%id, 'J')
+            call ssaddtoheader (ssmassinfo, n_ssmass, 'ULPMN2_'//trim(cRoom), 'Potential N2 Upper Layer Mass', &
+                roomptr%id, 'kg')
+            call ssaddtoheader (ssmassinfo, n_ssmass, 'ULPMO2_'//trim(cRoom), 'Potential O2 Upper Layer Mass', &
+                roomptr%id, 'kg')
+            call ssaddtoheader (ssmassinfo, n_ssmass, 'ULPMCO2_'//trim(cRoom), 'Potential CO2 Upper Layer Mass', &
+                roomptr%id, 'kg')
+            call ssaddtoheader (ssmassinfo, n_ssmass, 'ULPMCO_'//trim(cRoom), 'Potential CO Upper Layer Mass', &
+                roomptr%id, 'kg')
+            call ssaddtoheader (ssmassinfo, n_ssmass, 'ULPMHCN_'//trim(cRoom), 'Potential HCN Upper Layer Mass', &
+                roomptr%id, 'kg')
+            call ssaddtoheader (ssmassinfo, n_ssmass, 'ULPMHCL_'//trim(cRoom), 'Potential HCl Upper Layer Mass', &
+                roomptr%id, 'kg')
+            call ssaddtoheader (ssmassinfo, n_ssmass, 'ULMPH2O_'//trim(cRoom), 'Potential H2O Upper Layer Mass', &
+                roomptr%id, 'kg')
+            call ssaddtoheader (ssmassinfo, n_ssmass, 'ULMSoot_'//trim(cRoom), 'Potential Soot Upper Layer Mass', &
+                roomptr%id, 'kg')
+            if (.not. roomptr%shaft) then
+                call ssaddtoheader (ssmassinfo, n_ssmass, 'LLMN2_'//trim(cRoom), 'N2 Lower Layer Mass', roomptr%id, 'kg')
+                call ssaddtoheader (ssmassinfo, n_ssmass, 'LLMO2_'//trim(cRoom), 'O2 Lower Layer Mass', roomptr%id, 'kg')
+                call ssaddtoheader (ssmassinfo, n_ssmass, 'LLMCO2_'//trim(cRoom), 'CO2 Lower Layer Mass', roomptr%id, 'kg')
+                call ssaddtoheader (ssmassinfo, n_ssmass, 'LLMCO_'//trim(cRoom), 'CO Lower Layer Mass', roomptr%id, 'kg')
+                call ssaddtoheader (ssmassinfo, n_ssmass, 'LLMHCN_'//trim(cRoom), 'HCN Lower Layer Mass', roomptr%id, 'kg')
+                call ssaddtoheader (ssmassinfo, n_ssmass, 'LLMHCL_'//trim(cRoom), 'HCl Lower Layer Mass', roomptr%id, 'kg')
+                call ssaddtoheader (ssmassinfo, n_ssmass, 'LLMTUHC_'//trim(cRoom), 'Unburned Fuel Lower Layer Mass', &
+                    roomptr%id, 'kg')
+                call ssaddtoheader (ssmassinfo, n_ssmass, 'LLMH2O_'//trim(cRoom), 'H2O Lower Layer Mass', roomptr%id, 'kg')
+                call ssaddtoheader (ssmassinfo, n_ssmass, 'LLMOD_'//trim(cRoom), 'Soot Lower Layer Mass', &
+                    roomptr%id, 'kg')
+                call ssaddtoheader (ssmassinfo, n_ssmass, 'LLMTS_'//trim(cRoom), 'Trace Species Lower Layer Mass', &
+                    roomptr%id,'kg')
+                call ssaddtoheader (ssmassinfo, n_ssmass, 'LLMF_'//trim(cRoom), 'Fuel Lower Layer Mass', roomptr%id, 'mole')
+                call ssaddtoheader (ssmassinfo, n_ssmass, 'LLPQ_'//trim(cRoom), 'Potential Total Heat Lower Layer', &
+                    roomptr%id, 'J')
+                call ssaddtoheader (ssmassinfo, n_ssmass, 'LLPMN2_'//trim(cRoom), 'Potential N2 Lower Layer Mass', &
+                    roomptr%id, 'kg')
+                call ssaddtoheader (ssmassinfo, n_ssmass, 'LLPMO2_'//trim(cRoom), 'Potential O2 Lower Layer Mass', &
+                    roomptr%id, 'kg')
+                call ssaddtoheader (ssmassinfo, n_ssmass, 'LLPMCO2_'//trim(cRoom), 'Potential CO2 Lower Layer Mass', &
+                    roomptr%id, 'kg')
+                call ssaddtoheader (ssmassinfo, n_ssmass, 'LLPMCO_'//trim(cRoom), 'Potential CO Lower Layer Mass', &
+                    roomptr%id, 'kg')
+                call ssaddtoheader (ssmassinfo, n_ssmass, 'LLPMHCN_'//trim(cRoom), 'Potential HCN Lower Layer Mass', &
+                    roomptr%id, 'kg')
+                call ssaddtoheader (ssmassinfo, n_ssmass, 'LLPMHCL_'//trim(cRoom), 'Potential HCl Lower Layer Mass', &
+                    roomptr%id, 'kg')
+                call ssaddtoheader (ssmassinfo, n_ssmass, 'LLMPH2O_'//trim(cRoom), 'Potential H2O Lower Layer Mass', &
+                    roomptr%id, 'kg')
+                call ssaddtoheader (ssmassinfo, n_ssmass, 'LLMSoot_'//trim(cRoom), 'Potential Soot Lower Layer Mass', &
+                    roomptr%id, 'kg')
+            end if
+        end do
+        
+        ! total pyrolysate and trace species results
+        do i = 1, n_fires
+            fireptr => fireinfo(i)
+            call toIntString(i,cFire)
+            call ssaddtoheader (ssmassinfo, n_ssmass, 'PYTOL_T_'//trim(cFire), 'Total Pyrolysate Released', fireptr%id, 'kg')
+            call ssaddtoheader (ssmassinfo, n_ssmass, 'TRACE_T_'//trim(cFire), 'Total Trace Species Released', fireptr%id, 'kg')
+        end do
+            
+        
+        ! write out header
+        write (iofilssm,"(32767a)") (trim(ssmassinfo(i)%short) // ',',i=1,n_ssmass-1),trim(ssmassinfo(n_ssmass)%short)
+        write (iofilssm,"(32767a)") (trim(ssmassinfo(i)%measurement) // ',',i=1,n_ssmass-1),trim(ssmassinfo(n_ssmass)%measurement)
+        write (iofilssm,"(32767a)") (trim(ssmassinfo(i)%device) // ',',i=1,n_ssmass-1),trim(ssmassinfo(n_ssmass)%device)
+        write (iofilssm,"(32767a)") (trim(ssmassinfo(i)%units) // ',',i=1,n_ssmass-1),trim(ssmassinfo(n_ssmass)%units)
+        
+        firstc = .false.
+    end if
+
+    !write out spreadsheet values for the current time step
+    position = 0
+    outarray = 0._eb
+    do i = 1, n_ssmass
+        ssptr => ssmassinfo(i)
+        call ssaddvaluetooutput (ssptr, time, position, outarray)
+    end do
+    
+    call ssprintresults (iofilssm, position, outarray)
+    
+    end subroutine output_spreadsheet_masses
+
+! --------------------------- output_spreadsheet_vents ------------------------------------
+
+    subroutine output_spreadsheet_vents (time)
+    
+    ! writes layer vent-related results to the {project}_vents.csv file
+    
+    real(eb), intent(in) :: time
+    
+    logical :: firstc = .true.
+    integer :: position, i, ifrom, ito, counter
+    character(len=35) :: cifrom, cito, cvent
+    character(len=40) :: clfrom
+    type(vent_type), pointer :: ventptr
+    type(ssout_type), pointer :: ssptr
+    
+    save firstc
+
+    !initialize header data for spreadsheet
+    if (firstc) then
+        n_ssvent = 0
+        call ssaddtoheader (ssventinfo, n_ssvent, 'Time', 'Simulation Time', 'Time', 's')
+
+        ! wall vent results
+        do i = 1, n_hvents
+            ventptr => hventinfo(i)
+            ifrom = ventptr%room1
+            call tointstring(ifrom,cifrom)
+            if (ifrom==n_rooms+1) cifrom = 'Outside'
+            clfrom = 'Room_' //cifrom
+            if (ifrom==n_rooms+1) clfrom = 'Outside'
+            
+            ito = ventptr%room2
+            call tointstring(ito,cito)
+            if (ito==n_rooms+1) cito = 'Outside'
+            
+            counter = ventptr%counter
+            call tointstring(counter,cvent)
+
+            call ssaddtoheader (ssventinfo, n_ssvent,'W_'//trim(cifrom)//'_'//trim(cito)//'_'//trim(cvent), &
+                'Net Inflow',ventptr%id,'kg/s')
+            call ssaddtoheader (ssventinfo, n_ssvent,'WF_'//trim(cito)//'_'//trim(cifrom)//'_'//trim(cvent), &
+                'Opening Fraction',ventptr%id,'')
+            call ssaddtoheader (ssventinfo, n_ssvent,'WT_'//trim(cifrom)//'_u_inflow'//'_'//trim(cvent), &
+                'Total Inflow Upper',ventptr%id,'kg/s')
+            call ssaddtoheader (ssventinfo, n_ssvent,'WT_'//trim(cifrom)//'_u_outflow'//'_'//trim(cvent), &
+                'Total Outflow Upper',ventptr%id,'kg/s')
+            call ssaddtoheader (ssventinfo, n_ssvent,'WT_'//trim(cifrom)//'_l_inflow'//'_'//trim(cvent), &
+                'Total Inflow Lower',ventptr%id,'kg/s')
+            call ssaddtoheader (ssventinfo, n_ssvent,'WT_'//trim(cifrom)//'_l_outflow'//'_'//trim(cvent), &
+                'Total Outflow Lower',ventptr%id,'kg/s')
+        end do 
+        
+        ! ceiling/floor vent results. note it's with respect to the bottom room, room 2
+        do i = 1, n_vvents
+            ventptr => vventinfo(i)
+            ifrom = ventptr%room2
+            call tointstring(ifrom,cifrom)
+            if (ifrom==n_rooms+1) cifrom = 'Outside'
+            clfrom = 'Room_' //cifrom
+            if (ifrom==n_rooms+1) clfrom = 'Outside'
+            
+            ito = ventptr%room1
+            call tointstring(ito,cito)
+            if (ito==n_rooms+1) cito = 'Outside'
+            
+            counter = ventptr%counter
+            call tointstring(counter,cvent)
+
+            call ssaddtoheader (ssventinfo, n_ssvent,'CF_'//trim(cifrom)//'_'//trim(cito)//'_'//trim(cvent), &
+                'Net Inflow',ventptr%id,'kg/s')
+            call ssaddtoheader (ssventinfo, n_ssvent,'CFF_'//trim(cito)//'_'//trim(cifrom)//'_'//trim(cvent), &
+                'Opening Fraction',ventptr%id,'')
+            call ssaddtoheader (ssventinfo, n_ssvent,'CFT_'//trim(cifrom)//'_u_inflow'//'_'//trim(cvent), &
+                'Total Inflow Upper',ventptr%id,'kg/s')
+            call ssaddtoheader (ssventinfo, n_ssvent,'CFT_'//trim(cifrom)//'_u_outflow'//'_'//trim(cvent), &
+                'Total Outflow Upper',ventptr%id,'kg/s')
+            call ssaddtoheader (ssventinfo, n_ssvent,'CFT_'//trim(cifrom)//'_l_inflow'//'_'//trim(cvent), &
+                'Total Inflow Lower',ventptr%id,'kg/s')
+            call ssaddtoheader (ssventinfo, n_ssvent,'CFT_'//trim(cifrom)//'_l_outflow'//'_'//trim(cvent), &
+                'Total Outflow Lower',ventptr%id,'kg/s')
+        end do  
+        
+        ! mechanical vent results
+        do i = 1, n_mvents
+            ventptr => mventinfo(i)
+            ifrom = ventptr%room1
+            call tointstring(ifrom,cifrom)
+            if (ifrom==n_rooms+1) cifrom = 'Outside'
+            clfrom = 'Room_' //cifrom
+            if (ifrom==n_rooms+1) clfrom = 'Outside'
+            
+            ito = ventptr%room2
+            call tointstring(ito,cito)
+            if (ito==n_rooms+1) cito = 'Outside'
+            
+            counter = ventptr%counter
+            call tointstring(counter,cvent)
+
+            call ssaddtoheader (ssventinfo, n_ssvent,'M_'//trim(cifrom)//'_'//trim(cito)//'_'//trim(cvent), &
+                'Net Inflow',ventptr%id,'kg/s')
+            call ssaddtoheader (ssventinfo, n_ssvent,'M_TRACE__'//trim(cifrom)//'_'//trim(cito)//'_'//trim(cvent), &
+                'Trace Species Flow',ventptr%id,'kg')
+            call ssaddtoheader (ssventinfo, n_ssvent,'M_FILTERED_'//trim(cifrom)//'_'//trim(cito)//'_'//trim(cvent), &
+                'Trace Species Filtered',ventptr%id,'kg')
+            call ssaddtoheader (ssventinfo, n_ssvent,'MF_'//trim(cito)//'_'//trim(cifrom)//'_'//trim(cvent), &
+                'Opening Fraction',ventptr%id,'')
+            call ssaddtoheader (ssventinfo, n_ssvent,'MT_'//trim(cifrom)//'_u_inflow'//'_'//trim(cvent), &
+                'Total Inflow Upper',ventptr%id,'kg/s')
+            call ssaddtoheader (ssventinfo, n_ssvent,'MT_'//trim(cifrom)//'_u_outflow'//'_'//trim(cvent), &
+                'Total Outflow Upper',ventptr%id,'kg/s')
+            call ssaddtoheader (ssventinfo, n_ssvent,'MT_'//trim(cifrom)//'_l_inflow'//'_'//trim(cvent), &
+                'Total Inflow Lower',ventptr%id,'kg/s')
+            call ssaddtoheader (ssventinfo, n_ssvent,'MT_'//trim(cifrom)//'_l_outflow'//'_'//trim(cvent), &
+                'Total Outflow Lower',ventptr%id,'kg/s')
+        end do  
+        
+        ! leakage results
+        do i = 1, n_leaks
+            ventptr => leakinfo(i)
+            ifrom = ventptr%room1
+            call tointstring(ifrom,cifrom)
+            if (ifrom==n_rooms+1) cifrom = 'Outside'
+            clfrom = 'Room_' //cifrom
+            if (ifrom==n_rooms+1) clfrom = 'Outside'
+            
+            ito = ventptr%room2
+            call tointstring(ito,cito)
+            if (ito==n_rooms+1) cito = 'Outside'
+            
+            counter = ventptr%counter
+            call tointstring(counter,cvent)
+
+            call ssaddtoheader (ssventinfo, n_ssvent,'L_'//trim(clfrom)//'_'//trim(cito)//'_'//trim(cvent),'Net Inflow', &
+                ventptr%id,'kg/s')
+        end do       
+
+        ! write out header
+        write (iofilssv,"(32767a)") (trim(ssventinfo(i)%short) // ',',i=1,n_ssvent-1),trim(ssventinfo(n_ssvent)%short)
+        write (iofilssv,"(32767a)") (trim(ssventinfo(i)%measurement) // ',',i=1,n_ssvent-1),trim(ssventinfo(n_ssvent)%measurement)
+        write (iofilssv,"(32767a)") (trim(ssventinfo(i)%device) // ',',i=1,n_ssvent-1),trim(ssventinfo(n_ssvent)%device)
+        write (iofilssv,"(32767a)") (trim(ssventinfo(i)%units) // ',',i=1,n_ssvent-1),trim(ssventinfo(n_ssvent)%units)
+        
+        firstc = .false.
+    end if
+
+    !write out spreadsheet values for the current time step
+    position = 0
+    outarray = 0._eb
+    do i = 1, n_ssvent
+        ssptr => ssventinfo(i)
+        call ssaddvaluetooutput (ssptr, time, position, outarray)
+    end do
+
+    call ssprintresults (iofilssv, position, outarray)
+    
+    end subroutine output_spreadsheet_vents
+
+! --------------------------- output_spreadsheet_walls ------------------------------------
+
+    subroutine output_spreadsheet_walls (time)
+    
+    ! writes wall surface-related results to the {project}_walls.csv file
+
+    real(eb), intent(in) :: time
+
+    logical :: firstc = .true.
+    integer :: position, i
+    character(len=35) :: cRoom
+    type(room_type), pointer :: roomptr
+    type(ssout_type), pointer :: ssptr
+
+    save firstc
+
+    ! initialize header data for spreadsheet
+    if (firstc) then
+        n_sswall = 0
+        call ssaddtoheader (sswallinfo, n_sswall, 'Time', 'Simulation Time', 'Time', 's')
+
+        ! compartment surface temperatures
+        do i = 1, n_rooms
+            call toIntString(i,cRoom)
+            roomptr => roominfo(i)
+            call ssaddtoheader (sswallinfo, n_sswall, 'CEILT_'//trim(cRoom), 'Ceiling Temperature', roomptr%id, 'C')
+            call ssaddtoheader (sswallinfo, n_sswall, 'UWALLT_'//trim(cRoom), 'Upper Wall Temperature', roomptr%id, 'C')
+            call ssaddtoheader (sswallinfo, n_sswall, 'LWALLT_'//trim(cRoom), 'Lower Wall Temperature', roomptr%id, 'C')
+            call ssaddtoheader (sswallinfo, n_sswall, 'FLOORT_'//trim(cRoom), 'Floor Temperature', roomptr%id, 'C')
+        end do
+
+        ! write out header
+        write (iofilssw,"(32767a)") (trim(sswallinfo(i)%short) // ',',i=1,n_sswall-1),trim(sswallinfo(n_sswall)%short)
+        write (iofilssw,"(32767a)") (trim(sswallinfo(i)%measurement) // ',',i=1,n_sswall-1),trim(sswallinfo(n_sswall)%measurement)
+        write (iofilssw,"(32767a)") (trim(sswallinfo(i)%device) // ',',i=1,n_sswall-1),trim(sswallinfo(n_sswall)%device)
+        write (iofilssw,"(32767a)") (trim(sswallinfo(i)%units) // ',',i=1,n_sswall-1),trim(sswallinfo(n_sswall)%units)
+
+        firstc = .false.
+    end if
+
+    ! write out spreadsheet values for the current time step
+    position = 0
+    outarray = 0._eb
+    do i = 1, n_sswall
+        ssptr => sswallinfo(i)
+        call ssaddvaluetooutput (ssptr, time, position, outarray)
+    end do
+
+    call ssprintresults (iofilssw, position, outarray)
+
+    end subroutine output_spreadsheet_walls
+
+! --------------------------- ssaddtoheader ------------------------------------
+
+    subroutine ssaddtoheader (ssheaderinfo, i, short, long, location, units)
+    
+    ! adds header lines to spreadsheet output data structures
+    
+    integer, intent(inout) :: i
+    type(ssout_type), intent(inout), target :: ssheaderinfo(*)
+    character(len=*), intent(in) :: short, long, location, units
+    
+    type(ssout_type), pointer :: ssptr
+    
+    if (i<mxss) then
+        i = i + 1
+        ssptr => ssheaderinfo(i)
+        ssptr%short = short
+        ssptr%measurement = long
+        ssptr%device = location
+        ssptr%units = units
+    end if
+    
+    end subroutine ssaddtoheader
+
+! --------------------------- ssaddvaluetooutput ------------------------------------
+
+    subroutine ssaddvaluetooutput (ssptr, time, position, outarray)
+    
+    ! finds values for output in spreadsheet. Used by all main spreadsheet output routines
+    
+    type(ssout_type), intent(in) :: ssptr
+    integer, intent(inout) :: position
+    real(eb), intent(in) :: time
+    real(eb), intent(out) :: outarray(*)
+    
+    integer i, j, idir, layer
+    real(eb) :: fire_ignition, f_height, ssvalue, tjet, flow(4), xf
+    
+    character(len=50) :: measurement, device
+    
+    type(detector_type), pointer :: dtectptr
+    type(fire_type), pointer :: fireptr
+    type(room_type), pointer :: roomptr
+    type(target_type), pointer :: targptr
+    type(vent_type), pointer :: ventptr
+
+    measurement = ssptr%measurement(1:len(measurement))
+    device = ssptr%device(1:len(device))
+    
+    select case (measurement)
+    case ('Simulation Time')
+        call ssaddtolist (position, time, outarray)
+
+        ! compartment related outputs
+    case ('Upper Layer Temperature', 'Lower Layer Temperature')
+        do i = 1, n_rooms+1
+            layer = u
+            if (index(measurement,'Upper')==0) layer = l
+            roomptr => roominfo(i)
+            if (roomptr%id==device) then
+                call ssaddtolist (position, roomptr%temp(layer)-kelvin_c_offset, outarray)
+            end if
+        end do
+    case ('Layer Height')
+        do i = 1, n_rooms+1
+            roomptr => roominfo(i)
+            if (roomptr%id==device) then
+                call ssaddtolist (position, roomptr%depth(l), outarray)
+            end if
+        end do
+    case ('Upper Layer Volume', 'Lower Layer Volume')
+        do i = 1, n_rooms+1
+            layer = u
+            if (index(measurement,'Upper')==0) layer = l
+            roomptr => roominfo(i)
+            if (roomptr%id==device) then
+                call ssaddtolist (position, roomptr%volume(layer), outarray)
+            end if
+        end do
+    case ('Pressure')
+        do i = 1, n_rooms+1
+            roomptr => roominfo(i)
+            if (roomptr%id==device) then
+                call ssaddtolist (position,roomptr%relp - roomptr%interior_relp_initial ,outarray)
+            end if
+        end do
+    case ('Absolute Pressure')
+        do i = 1, n_rooms+1
+            roomptr => roominfo(i)
+            if (roomptr%id==device) then
+                call ssaddtolist (position,roomptr%absp ,outarray)
+            end if
+        end do
+        
+        ! compartment surfaces
+    case ('Ceiling Temperature')
+        do i = 1, n_rooms+1
+            roomptr => roominfo(i)
+            if (roomptr%id==device) then
+                call ssaddtolist (position, roomptr%t_surfaces(1,iwptr(1))-kelvin_c_offset, outarray)
+            end if
+        end do
+    case ('Upper Wall Temperature')
+        do i = 1, n_rooms+1
+            roomptr => roominfo(i)
+            if (roomptr%id==device) then
+                call ssaddtolist (position, roomptr%t_surfaces(1,iwptr(2))-kelvin_c_offset, outarray)
+            end if
+        end do
+    case ('Lower Wall Temperature')
+        do i = 1, n_rooms+1
+            roomptr => roominfo(i)
+            if (roomptr%id==device) then
+                call ssaddtolist (position, roomptr%t_surfaces(1,iwptr(3))-kelvin_c_offset, outarray)
+            end if
+        end do
+    case ('Floor Temperature')
+        do i = 1, n_rooms+1
+            roomptr => roominfo(i)
+            if (roomptr%id==device) then
+                call ssaddtolist (position, roomptr%t_surfaces(1,iwptr(4))-kelvin_c_offset, outarray)
+            end if
+        end do
+        
+        ! species
+    case ('N2 Upper Layer', 'N2 Upper Layer Mass', 'N2 Lower Layer', 'N2 Lower Layer Mass')
+        do i = 1, n_rooms+1
+            layer = u
+            if (index(measurement,'Upper')==0) layer = l
+            roomptr => roominfo(i)
+            if (roomptr%id==device) then
+                if (index(measurement,'Mass')==0) then
+                    ssvalue = roomptr%species_output(layer,n2)
+                    ssvalue = ssvalue*0.01_eb ! converts molar % to  molar fraction
+                else
+                    ssvalue = roomptr%species_mass(layer,n2)
+                end if
+                call ssaddtolist (position,ssvalue ,outarray)
+            end if
+        end do
+    case ('O2 Upper Layer', 'O2 Upper Layer Mass', 'O2 Lower Layer', 'O2 Lower Layer Mass')
+        do i = 1, n_rooms+1
+            layer = u
+            if (index(measurement,'Upper')==0) layer = l
+            roomptr => roominfo(i)
+            if (roomptr%id==device) then
+                if (index(measurement,'Mass')==0) then
+                    ssvalue = roomptr%species_output(layer,o2)
+                    ssvalue = ssvalue*0.01_eb ! converts molar % to  molar fraction
+                else
+                    ssvalue = roomptr%species_mass(layer,o2)
+                end if
+                call ssaddtolist (position,ssvalue ,outarray)
+            end if
+        end do
+    case ('CO2 Upper Layer', 'CO2 Upper Layer Mass', 'CO2 Lower Layer', 'CO2 Lower Layer Mass')
+        do i = 1, n_rooms+1
+            layer = u
+            if (index(measurement,'Upper')==0) layer = l
+            roomptr => roominfo(i)
+            if (roomptr%id==device) then
+                if (index(measurement,'Mass')==0) then
+                    ssvalue = roomptr%species_output(layer,co2)
+                    ssvalue = ssvalue*0.01_eb ! converts molar % to  molar fraction
+                else
+                    ssvalue = roomptr%species_mass(layer,co2)
+                end if
+                call ssaddtolist (position,ssvalue ,outarray)
+            end if
+        end do
+    case ('CO Upper Layer', 'CO Upper Layer Mass', 'CO Lower Layer', 'CO Lower Layer Mass')
+        do i = 1, n_rooms+1
+            layer = u
+            if (index(measurement,'Upper')==0) layer = l
+            roomptr => roominfo(i)
+            if (roomptr%id==device) then
+                if (index(measurement,'Mass')==0) then
+                    ssvalue = roomptr%species_output(layer,co)
+                    ssvalue = ssvalue*0.01_eb ! converts molar % to  molar fraction
+                else
+                    ssvalue = roomptr%species_mass(layer,co)
+                end if
+                call ssaddtolist (position,ssvalue ,outarray)
+            end if
+        end do
+    case ('HCN Upper Layer', 'HCN Upper Layer Mass', 'HCN Lower Layer', 'HCN Lower Layer Mass')
+        do i = 1, n_rooms+1
+            layer = u
+            if (index(measurement,'Upper')==0) layer = l
+            roomptr => roominfo(i)
+            if (roomptr%id==device) then
+                if (index(measurement,'Mass')==0) then
+                    ssvalue = roomptr%species_output(layer,hcn)
+                    ssvalue = ssvalue*0.01_eb ! converts molar % to  molar fraction
+                else
+                    ssvalue = roomptr%species_mass(layer,hcn)
+                end if
+                call ssaddtolist (position,ssvalue ,outarray)
+            end if
+        end do
+    case ('HCl Upper Layer', 'HCl Upper Layer Mass', 'HCl Lower Layer', 'HCl Lower Layer Mass')
+        do i = 1, n_rooms+1
+            layer = u
+            if (index(measurement,'Upper')==0) layer = l
+            roomptr => roominfo(i)
+            if (roomptr%id==device) then
+                if (index(measurement,'Mass')==0) then
+                    ssvalue = roomptr%species_output(layer,hcl)
+                    ssvalue = ssvalue*0.01_eb ! converts molar % to  molar fraction
+                else
+                    ssvalue = roomptr%species_mass(layer,hcl)
+                end if
+                call ssaddtolist (position,ssvalue ,outarray)
+            end if
+        end do
+    case ('Unburned Fuel Upper Layer', 'Unburned Fuel Upper Layer Mass', 'Unburned Fuel Lower Layer', &
+          'Unburned Fuel Lower Layer Mass')
+        do i = 1, n_rooms+1
+            layer = u
+            if (index(measurement,'Upper')==0) layer = l
+            roomptr => roominfo(i)
+            if (roomptr%id==device) then
+                if (index(measurement,'Mass')==0) then
+                    ssvalue = roomptr%species_output(layer,fuel)
+                    ssvalue = ssvalue*0.01_eb ! converts molar % to  molar fraction
+                else
+                    ssvalue = roomptr%species_mass(layer,fuel)
+                end if
+                call ssaddtolist (position,ssvalue ,outarray)
+            end if
+        end do
+    case ('H2O Upper Layer', 'H2O Upper Layer Mass', 'H2O Lower Layer', 'H2O Lower Layer Mass')
+        do i = 1, n_rooms+1
+            layer = u
+            if (index(measurement,'Upper')==0) layer = l
+            roomptr => roominfo(i)
+            if (roomptr%id==device) then
+                if (index(measurement,'Mass')==0) then
+                    ssvalue = roomptr%species_output(layer,h2o)
+                    ssvalue = ssvalue*0.01_eb ! converts molar % to  molar fraction
+                else
+                    ssvalue = roomptr%species_mass(layer,h2o)
+                end if
+                call ssaddtolist (position,ssvalue ,outarray)
+            end if
+        end do
+    case ('Soot Density Upper Layer', 'Soot Upper Layer Mass', 'Soot Density Lower Layer', &
+          'Soot Lower Layer Mass')
+        do i = 1, n_rooms+1
+            layer = u
+            if (index(measurement,'Upper')==0) layer = l
+            roomptr => roominfo(i)
+            if (roomptr%id==device) then
+                if (index(measurement,'Mass')==0) then
+                    ssvalue = roomptr%species_output(layer,soot)
+                    ssvalue = ssvalue*log10eb/sigma_s*1.e6_eb ! converts converts od to mg/m^3
+                else
+                    ssvalue = roomptr%species_mass(layer,soot)
+                end if
+                call ssaddtolist (position,ssvalue ,outarray)
+            end if
+        end do
+    case ('Trace Species Upper Layer Mass', 'Trace Species Lower Layer Mass')
+        do i = 1, n_rooms+1
+            layer = u
+            if (index(measurement,'Upper')==0) layer = l
+            roomptr => roominfo(i)
+            if (roomptr%id==device) then
+                ssvalue = roomptr%species_mass(layer,ts)
+                call ssaddtolist (position,ssvalue ,outarray)
+            end if
+        end do
+        
+        ! unburned fuel-related outputs
+    case ('Fuel Upper Layer Mass', 'Fuel Lower Layer Mass')
+        do i = 1, n_rooms+1
+            layer = u
+            if (index(measurement,'Upper')==0) layer = l
+            roomptr => roominfo(i)
+            if (roomptr%id==device) then
+                ssvalue = roomptr%species_output(layer,fuel_moles)
+                call ssaddtolist (position,ssvalue ,outarray)
+            end if
+        end do
+    case ('Potential Total Heat Upper Layer', 'Potential Total Heat Lower Layer')
+        do i = 1, n_rooms+1
+            layer = u
+            if (index(measurement,'Upper')==0) layer = l
+            roomptr => roominfo(i)
+            if (roomptr%id==device) then
+                ssvalue = roomptr%species_output(layer,fuel_Q)
+                call ssaddtolist (position,ssvalue ,outarray)
+            end if
+        end do
+    case ('Potential N2 Upper Layer Mass', 'Potential N2 Lower Layer Mass')
+        do i = 1, n_rooms+1
+            layer = u
+            if (index(measurement,'Upper')==0) layer = l
+            roomptr => roominfo(i)
+            if (roomptr%id==device) then
+                ssvalue = roomptr%species_output(layer,fuel_n2)
+                call ssaddtolist (position,ssvalue ,outarray)
+            end if
+        end do
+    case ('Potential O2 Upper Layer Mass', 'Potential O2 Lower Layer Mass')
+        do i = 1, n_rooms+1
+            layer = u
+            if (index(measurement,'Upper')==0) layer = l
+            roomptr => roominfo(i)
+            if (roomptr%id==device) then
+                ssvalue = roomptr%species_output(layer,fuel_o2)
+                call ssaddtolist (position,ssvalue ,outarray)
+            end if
+        end do
+    case ('Potential CO2 Upper Layer Mass', 'Potential CO2 Lower Layer Mass')
+        do i = 1, n_rooms+1
+            layer = u
+            if (index(measurement,'Upper')==0) layer = l
+            roomptr => roominfo(i)
+            if (roomptr%id==device) then
+                ssvalue = roomptr%species_output(layer,fuel_co2)
+                call ssaddtolist (position,ssvalue ,outarray)
+            end if
+        end do
+    case ('Potential CO Upper Layer Mass', 'Potential CO Lower Layer Mass')
+        do i = 1, n_rooms+1
+            layer = u
+            if (index(measurement,'Upper')==0) layer = l
+            roomptr => roominfo(i)
+            if (roomptr%id==device) then
+                ssvalue = roomptr%species_output(layer,fuel_co)
+                call ssaddtolist (position,ssvalue ,outarray)
+            end if
+        end do
+    case ('Potential HCN Upper Layer Mass', 'Potential HCN Lower Layer Mass')
+        do i = 1, n_rooms+1
+            layer = u
+            if (index(measurement,'Upper')==0) layer = l
+            roomptr => roominfo(i)
+            if (roomptr%id==device) then
+                ssvalue = roomptr%species_output(layer,fuel_hcn)
+                call ssaddtolist (position,ssvalue ,outarray)
+            end if
+        end do
+    case ('Potential HCl Upper Layer Mass', 'Potential HCl Lower Layer Mass')
+        do i = 1, n_rooms+1
+            layer = u
+            if (index(measurement,'Upper')==0) layer = l
+            roomptr => roominfo(i)
+            if (roomptr%id==device) then
+                ssvalue = roomptr%species_output(layer,fuel_hcl)
+                call ssaddtolist (position,ssvalue ,outarray)
+            end if
+        end do
+    case ('Potential H2O Upper Layer Mass', 'Potential H2O Lower Layer Mass')
+        do i = 1, n_rooms+1
+            layer = u
+            if (index(measurement,'Upper')==0) layer = l
+            roomptr => roominfo(i)
+            if (roomptr%id==device) then
+                ssvalue = roomptr%species_output(layer,fuel_h2o)
+                call ssaddtolist (position,ssvalue ,outarray)
+            end if
+        end do
+    case ('Potential Soot Upper Layer Mass', 'Potential Soot Lower Layer Mass')
+        do i = 1, n_rooms+1
+            layer = u
+            if (index(measurement,'Upper')==0) layer = l
+            roomptr => roominfo(i)
+            if (roomptr%id==device) then
+                ssvalue = roomptr%species_output(layer,fuel_soot)
+                call ssaddtolist (position,ssvalue ,outarray)
+            end if
+        end do
+
+        ! vent-related outputs
+    case ('Net Inflow')
+        ! wall vents
+        do i = 1, n_hvents
+            ventptr => hventinfo(i)
+            if (ventptr%id==device) then
+                ssvalue = ventptr%h_mflow(2,1,1) - ventptr%h_mflow(2,1,2) + ventptr%h_mflow(2,2,1) - ventptr%h_mflow(2,2,2)
+                call ssaddtolist (position, ssvalue ,outarray)
+            end if
+        end do
+        
+        ! ceiling/floor vents
+        do i = 1, n_vvents
+            ventptr => vventinfo(i)
+            if (ventptr%id==device) then
+                flow = 0.0_eb
+                if (ventptr%mflow(2,u)>=0.0_eb) flow(1) = ventptr%mflow(2,u)
+                if (ventptr%mflow(2,u)<0.0_eb) flow(2) = -ventptr%mflow(2,u)
+                if (ventptr%mflow(2,l)>=0.0_eb) flow(3) = ventptr%mflow(2,l)
+                if (ventptr%mflow(2,l)<0.0_eb) flow(4) = -ventptr%mflow(2,l)
+                ssvalue = flow(1) + flow(3) - flow(2) - flow(4)
+                call ssaddtolist (position, ssvalue, outarray)
+            end if
+        end do
+
+        ! mechanical vents
+        do i = 1, n_mvents
+            ventptr => mventinfo(i)
+            if (ventptr%id==device) then
+                flow = 0.0_eb
+                if (ventptr%mflow(2,u)>=0.0_eb) flow(1) = ventptr%mflow(2,u)
+                if (ventptr%mflow(2,u)<0.0_eb) flow(2) = -ventptr%mflow(2,u)
+                if (ventptr%mflow(2,l)>=0.0_eb) flow(3) = ventptr%mflow(2,l)
+                if (ventptr%mflow(2,l)<0.0_eb) flow(4) = -ventptr%mflow(2,l)
+                ssvalue = flow(1) + flow(3) - flow(2) - flow(4)
+                call ssaddtolist (position, ssvalue, outarray)
+            end if
+        end do
+
+        !leaks
+        do i = 1, n_leaks
+            ventptr => leakinfo(i)
+            if (ventptr%id==device) then
+                ssvalue = ventptr%h_mflow(2,1,1) - ventptr%h_mflow(2,1,2) + ventptr%h_mflow(2,2,1) - ventptr%h_mflow(2,2,2)
+                call ssaddtolist (position, ssvalue ,outarray)
+            end if
+        end do
+    case ('Total Inflow Upper', 'Total Inflow Lower','Total Outflow Upper', 'Total Outflow Lower')
+        layer = u
+        if (index(measurement,'Upper')==0) layer = l
+        idir = in
+        if (index(measurement,'Inflow')==0) idir = out
+        ! wall vents
+        do i = 1, n_hvents
+            ventptr => hventinfo(i)
+            ! note that flows are relative to the first compartment
+            if (ventptr%id==device) then
+                call ssaddtolist (position, ventptr%h_mflow(1,layer,idir), outarray)
+            end if
+        end do
+        ! ceiling / floor vents
+        do i = 1, n_vvents
+            ventptr => vventinfo(i)
+            ssvalue = 0.0_eb
+            ! note that flows are relative to the bottom compartment
+            if (ventptr%id==device) then
+                if (idir==in) then
+                    ssvalue = max(0._eb,ventptr%mflow(1,layer))
+                else
+                    ssvalue = max(0._eb,-ventptr%mflow(1,layer))
+                end if
+                call ssaddtolist (position, ssvalue, outarray)
+            end if
+        end do
+        ! mechanical vents
+        do i = 1, n_mvents
+            ventptr => mventinfo(i)
+            ! note that flows are relative to the from compartment
+            if (ventptr%id==device) then
+                if (idir==in) then
+                    ssvalue = max(0._eb,ventptr%mflow(1,layer))
+                else
+                    ssvalue = max(0._eb,-ventptr%mflow(1,layer))
+                end if
+                call ssaddtolist (position, ssvalue, outarray)
+            end if
+        end do
+    case ('Opening Fraction')
+        ! wall vents
+        do i = 1, n_hvents
+            ventptr => hventinfo(i)
+            if (ventptr%id==device) then
+                call ssaddtolist (position, ventptr%opening_fraction, outarray)
+            end if
+        end do
+        ! ceiling / floor vents
+        do i = 1, n_vvents
+            ventptr => vventinfo(i)
+            if (ventptr%id==device) then
+                call ssaddtolist (position, ventptr%opening_fraction, outarray)
+            end if
+        end do
+        ! mechanical vents
+        do i = 1, n_mvents
+            ventptr => mventinfo(i)
+            if (ventptr%id==device) then
+                call ssaddtolist (position, ventptr%opening_fraction, outarray)
+            end if
+        end do
+    case ('Trace Species Flow', 'Trace Species Filtered')
+        do i = 1, n_mvents
+            ventptr => mventinfo(i)
+            if (ventptr%id==device) then
+                if (measurement=='Trace Species Flow') then
+                    ssvalue =abs(ventptr%total_trace_flow(u))+abs(ventptr%total_trace_flow(l))
+                else
+                    ssvalue =abs(ventptr%total_trace_filtered(u))+abs(ventptr%total_trace_filtered(l))
+                end if
+                call ssaddtolist (position, ssvalue, outarray)
+            end if
+        end do
+        
+        ! fire-related outputs
+    case ('Ignition')
+        do i = 1, n_fires
+            fireptr => fireinfo(i)
+            if (fireptr%id==device) then
+                if (fireptr%ignited) then
+                    fire_ignition = 1
+                else
+                    fire_ignition = 0
+                end if
+                call ssaddtolist (position,fire_ignition,outarray)
+            end if
+        end do
+    case ('Plume Entrainment Rate')
+        do i = 1,n_fires
+            fireptr => fireinfo(i)
+            if (fireptr%id==device) then
+                call ssaddtolist (position,fireptr%mdot_entrained,outarray)
+            end if
+        end do
+    case ('Pyrolysis Rate')
+        do i = 1,n_fires
+            fireptr => fireinfo(i)
+            if (fireptr%id==device) then
+                call ssaddtolist (position,fireptr%mdot_pyrolysis,outarray)
+            end if
+        end do
+    case ('HRR Expected')
+        do i = 1,n_fires
+            fireptr => fireinfo(i)
+            if (fireptr%id==device) then
+                call ssaddtolist (position,fireptr%qdot_theoretical,outarray)
+            end if
+        end do
+    case ('HRR Actual')
+        do i = 1,n_fires
+            fireptr => fireinfo(i)
+            if (fireptr%id==device) then
+                call ssaddtolist (position,fireptr%qdot_actual,outarray)
+            end if
+        end do
+    case ('HRR Convective Actual')
+        do i = 1,n_fires
+            fireptr => fireinfo(i)
+            if (fireptr%id==device) then
+                call ssaddtolist (position,fireptr%qdot_convective,outarray)
+            end if
+        end do
+    case ('HRR Upper Actual')
+        do i = 1,n_fires
+            fireptr => fireinfo(i)
+            if (fireptr%id==device) then
+                call ssaddtolist (position,fireptr%qdot_layers(u),outarray)
+            end if
+        end do
+    case ('HRR Lower Actual')
+        do i = 1,n_fires
+            fireptr => fireinfo(i)
+            if (fireptr%id==device) then
+                call ssaddtolist (position,fireptr%qdot_layers(l),outarray)
+            end if
+        end do
+    case ('Flame Height')
+        do i = 1,n_fires
+            fireptr => fireinfo(i)
+            roomptr => roominfo(fireptr%room)
+            if (fireptr%id==device) then
+                xf = location_factor(fireptr%firearea, fireptr%x_position, fireptr%y_position, roomptr%cwidth, roomptr%cdepth)
+                f_height = flame_height (fireptr%qdot_actual*xf*0.001_eb,fireptr%firearea*xf,roomptr%absp,roomptr%temp(l))
+                call ssaddtolist (position,f_height,outarray)
+            end if
+        end do
+    case ('HRR vent jet Fires')
+        do i = 1, n_rooms+1
+            roomptr => roominfo(i)
+            if (i<n_rooms+1.and.roomptr%id==device) then
+                call ssaddtolist (position,roomptr%qdot_doorjet,outarray)
+            else if (i==n_rooms+1.and.device=='Outside') then
+                call ssaddtolist (position,roomptr%qdot_doorjet,outarray)
+            end if
+        end do
+    case ('Total Pyrolysate Released')
+        do i = 1,n_fires
+            fireptr => fireinfo(i)
+            if (fireptr%id==device) then
+                call ssaddtolist (position,fireptr%total_pyrolysate,outarray)
+            end if
+        end do
+    case ('Total Trace Species Released')
+        do i = 1,n_fires
+            fireptr => fireinfo(i)
+            if (fireptr%id==device) then
+                call ssaddtolist (position,fireptr%total_trace,outarray)
+            end if
+        end do
+    
+        ! device-related outputs
+    case ('Target Surrounding Gas Temperature')
+        do i = 1, n_targets
+            targptr => targetinfo(i)
+            if (targptr%id==device) then
+                call ssaddtolist (position,targptr%tgas-kelvin_c_offset,outarray)
+            end if
+        end do
+    case ('Target Surface Temperature')
+        do i = 1, n_targets
+            targptr => targetinfo(i)
+            if (targptr%id==device) then
+                call ssaddtolist (position,targptr%tfront-kelvin_c_offset,outarray)
+            end if
+        end do
+    case ('Target Internal Temperature')
+        do i = 1, n_targets
+            targptr => targetinfo(i)
+            if (targptr%id==device) then
+                call ssaddtolist (position,targptr%temperature(targptr%depth_index)-kelvin_c_offset,outarray)
+            end if
+        end do
+    case ('Target Upper Layer Temperature', 'Target Lower Layer Temperature')
+        do i = 1, n_targets
+            targptr => targetinfo(i)
+            if (targptr%id==device) then
+                do j = 1, n_rooms+1
+                    layer = u
+                    if (index(measurement,'Upper')==0) layer = l
+                    roomptr => roominfo(j)
+                    if (roomptr%id==targptr%room_id) then
+                        call ssaddtolist (position, roomptr%temp(layer)-kelvin_c_offset, outarray)
+                    end if
+                end do
+            end if
+        end do
+    case ('Target Layer Height')
+        do i = 1, n_targets
+            targptr => targetinfo(i)
+            if (targptr%id==device) then
+                do j = 1, n_rooms+1
+                    roomptr => roominfo(j)
+                    if (roomptr%id==targptr%room_id) then
+                        call ssaddtolist (position, roomptr%depth(l), outarray)
+                    end if
+                end do
+            end if
+        end do
+    case ('Target Pressure')
+        do i = 1, n_targets
+            targptr => targetinfo(i)
+            if (targptr%id==device) then
+                do j = 1, n_rooms+1
+                    roomptr => roominfo(j)
+                    if (roomptr%id==targptr%room_id) then
+                        call ssaddtolist (position,roomptr%relp - roomptr%interior_relp_initial ,outarray)
+                    end if
+                end do
+            end if
+        end do
+    case ('Target Incident Flux', 'Back Target Incident Flux')
+        do i = 1, n_targets
+            targptr => targetinfo(i)
+            if (targptr%id==device) then
+                if (index(measurement,'Back')==0) then
+                    call ssaddtolist (position,targptr%flux_incident_front*0.001_eb,outarray)
+                else
+                    call ssaddtolist (position, targptr%flux_incident_back*0.001_eb,outarray)
+                end if
+            end if
+        end do
+    case ('Target Net Flux','Back Target Net Flux')
+        do i = 1, n_targets
+            targptr => targetinfo(i)
+            if (targptr%id==device) then
+                if (index(measurement,'Back')==0) then
+                    call ssaddtolist (position,targptr%flux_net(1)*0.001_eb,outarray)
+                else
+                    call ssaddtolist (position,targptr%flux_net(2)*0.001_eb,outarray)
+                end if
+            end if
+        end do
+    case ('Target Gas FED')
+        do i = 1, n_targets
+            targptr => targetinfo(i)
+            if (targptr%id==device) then
+                call ssaddtolist (position,targptr%fed_gas,outarray)
+            end if
+        end do
+    case ('Target Gas FED Increment')
+        do i = 1, n_targets
+            targptr => targetinfo(i)
+            if (targptr%id==device) then
+                call ssaddtolist (position,targptr%dfed_gas,outarray)
+            end if
+        end do
+    case ('Target Heat FED')
+        do i = 1, n_targets
+            targptr => targetinfo(i)
+            if (targptr%id==device) then
+                call ssaddtolist (position,targptr%fed_heat,outarray)
+            end if
+        end do
+    case ('Target Heat FED Increment')
+        do i = 1, n_targets
+            targptr => targetinfo(i)
+            if (targptr%id==device) then
+                call ssaddtolist (position,targptr%dfed_heat,outarray)
+            end if
+        end do
+    case ('Target Obscuration')
+        do i = 1, n_targets
+            targptr => targetinfo(i)
+            if (targptr%id==device) then
+                call ssaddtolist (position,targptr%fed_obs,outarray)
+            end if
+        end do
+    case ('Target Radiative Flux','Back Target Radiative Flux')
+        do i = 1, n_targets
+            targptr => targetinfo(i)
+            if (targptr%id==device) then
+                if (index(measurement,'Back')==0) then
+                    call ssaddtolist (position,targptr%flux_radiation(1)*0.001_eb,outarray)
+                else
+                    call ssaddtolist (position,targptr%flux_radiation(2)*0.001_eb,outarray)
+                end if
+            end if
+        end do
+    case ('Target Convective Flux','Back Target Convective Flux')
+        do i = 1, n_targets
+            targptr => targetinfo(i)
+            if (targptr%id==device) then
+                if (index(measurement,'Back')==0) then
+                    call ssaddtolist (position,targptr%flux_convection(1)*0.001_eb,outarray)
+                else
+                    call ssaddtolist (position,targptr%flux_convection(2)*0.001_eb,outarray)
+                end if
+            end if
+        end do
+    case ('Target Fire Radiative Flux','Back Target Fire Radiative Flux')
+        do i = 1, n_targets
+            targptr => targetinfo(i)
+            if (targptr%id==device) then
+                if (index(measurement,'Back')==0) then
+                    call ssaddtolist (position,targptr%flux_fire(1)*0.001_eb,outarray)
+                else
+                    call ssaddtolist (position,targptr%flux_fire(2)*0.001_eb,outarray)
+                end if
+            end if
+        end do
+    case ('Target Surface Radiative Flux','Back Target Surface Radiative Flux')
+        do i = 1, n_targets
+            targptr => targetinfo(i)
+            if (targptr%id==device) then
+                if (index(measurement,'Back')==0) then
+                    call ssaddtolist (position,targptr%flux_surface(1)*0.001_eb,outarray)
+                else
+                    call ssaddtolist (position,targptr%flux_surface(2)*0.001_eb,outarray)
+                end if
+            end if
+        end do
+    case ('Target Gas Radiative Flux','Back Target Gas Radiative Flux')
+        do i = 1, n_targets
+            targptr => targetinfo(i)
+            if (targptr%id==device) then
+                if (index(measurement,'Back')==0) then
+                    call ssaddtolist (position,targptr%flux_gas(1)*0.001_eb,outarray)
+                else
+                    call ssaddtolist (position,targptr%flux_gas(2)*0.001_eb,outarray)
+                end if
+            end if
+        end do
+    case ('Target Radiative Loss Flux','Back Target Radiative Loss Flux')
+        do i = 1, n_targets
+            targptr => targetinfo(i)
+            if (targptr%id==device) then
+                if (index(measurement,'Back')==0) then
+                    call ssaddtolist (position,targptr%flux_target(1)*0.001_eb,outarray)
+                else
+                    call ssaddtolist (position,targptr%flux_target(2)*0.001_eb,outarray)
+                end if
+            end if
+        end do
+    case ('Target Total Gauge Flux','Back Target Total Gauge Flux')
+        do i = 1, n_targets
+            targptr => targetinfo(i)
+            if (targptr%id==device) then
+                if (index(measurement,'Back')==0) then
+                    call ssaddtolist (position,targptr%flux_net_gauge(1)*0.001_eb,outarray)
+                else
+                    call ssaddtolist (position,targptr%flux_net_gauge(2)*0.001_eb,outarray)
+                end if
+            end if
+        end do
+    case ('Target Radiative Gauge Flux','Back Target Radiative Gauge Flux')
+        do i = 1, n_targets
+            targptr => targetinfo(i)
+            if (targptr%id==device) then
+                if (index(measurement,'Back')==0) then
+                    call ssaddtolist (position,targptr%flux_radiation_gauge(1)*0.001_eb,outarray)
+                else
+                    call ssaddtolist (position,targptr%flux_radiation_gauge(2)*0.001_eb,outarray)
+                end if
+            end if
+        end do
+    case ('Target Convective Gauge Flux','Back Target Convective Gauge Flux')
+        do i = 1, n_targets
+            targptr => targetinfo(i)
+            if (targptr%id==device) then
+                if (index(measurement,'Back')==0) then
+                    call ssaddtolist (position,targptr%flux_convection_gauge(1)*0.001_eb,outarray)
+                else
+                    call ssaddtolist (position,targptr%flux_convection_gauge(2)*0.001_eb,outarray)
+                end if
+            end if
+        end do
+    case ('Target Radiative Loss Gauge Flux','Back Target Radiative Loss Gauge Flux')
+        do i = 1, n_targets
+            targptr => targetinfo(i)
+            if (targptr%id==device) then
+                if (index(measurement,'Back')==0) then
+                    call ssaddtolist (position,targptr%flux_target_gauge(1)*0.001_eb,outarray)
+                else
+                    call ssaddtolist (position,targptr%flux_target_gauge(2)*0.001_eb,outarray)
+                end if
+            end if
+        end do
+        
+        ! detectors
+    case ('Sensor Surrounding Gas Temperature')
+        do i = 1, n_detectors
+            dtectptr =>detectorinfo(i)
+            if (dtectptr%id==device) then
+                roomptr => roominfo(dtectptr%room)
+                if (dtectptr%center(3)>roomptr%depth(l)) then
+                    tjet = max(dtectptr%temp_gas,roomptr%temp(u))
+                else
+                    tjet = max(dtectptr%temp_gas,roomptr%temp(l))
+                end if
+                call ssaddtolist (position, tjet-kelvin_c_offset,outarray)
+            end if
+        end do
+    case ('Sensor Surrounding Gas Velocity')
+        do i = 1, n_detectors
+            dtectptr =>detectorinfo(i)
+            if (dtectptr%id==device) then
+                call ssaddtolist (position,max(dtectptr%velocity,cjetvelocitymin),outarray)
+            end if
+        end do
+    case ('Sensor Obscuration')
+        do i = 1, n_detectors
+            dtectptr =>detectorinfo(i)
+            if (dtectptr%id==device) then
+                call ssaddtolist (position, dtectptr%value,outarray)
+            end if
+        end do
+    case ('Sensor Temperature')
+        do i = 1, n_detectors
+            dtectptr =>detectorinfo(i)
+            if (dtectptr%id==device) then
+                call ssaddtolist (position, dtectptr%value-kelvin_c_offset,outarray)
+            end if
+        end do
+    case ('Sensor Activation')
+        do i = 1, n_detectors
+            dtectptr =>detectorinfo(i)
+            if (dtectptr%id==device) then
+                if (dtectptr%activated) then
+                    call ssaddtolist (position, 1._eb,outarray)
+                else
+                    call ssaddtolist (position, 0._eb,outarray)
+                end if
+            end if
+        end do
+        
+        ! output not found. this is an internal error and cause for alarm
+    case default
+        write(errormessage, '(2a)') '***Error in spreadsheet output: Output measurement not found, ' , trim(measurement)
+        !call cfastexit('ssaddvaluetooutput',1)
+        stop
+    end select
+    
+    end subroutine ssaddvaluetooutput
+
+    subroutine ssprintresults (iounit, ic, array)
+    
+    ! prints a row of spreadsheet output
+
+    real(eb), intent(in) :: array(*)
+    integer, intent(in) :: iounit, ic
+
+    integer i
+    character(len=35), dimension(16384) :: out
+    
+    if (ic>0) then
+        out = ' '
+        do i = 1, ic
+            write (out(i),"(e12.5)" ) array(i)
+        end do
+        write (iounit,"(16384a)") (trim(out(i)) // ',',i=1,ic-1),out(ic)
+    end if
+    
+    end subroutine ssprintresults
+
+! --------------------------- output_spreadsheet_smokeview -------------------------------------------
+
+    subroutine output_spreadsheet_smokeview (time)
+
+    ! writes to the {project}_zone.csv file, the smokeview information
+
+    real(eb), intent(in) :: time
+
+    real(eb) :: f_height, avent, slabs, vflow, vheight, half_width, layer_height, slab_bottom, slab_top,xf
+    logical :: firstc
+    integer :: position
+    integer :: i, j, endpoint, iroom
+
+
+    type(vent_type), pointer :: ventptr
+    type(room_type), pointer :: roomptr
+    type(fire_type), pointer :: fireptr
+    type(target_type), pointer :: targptr
+
+    data firstc/.true./
+    save firstc
+
+    ! Headers
+    if (firstc) then
+        call ssheaders_smv(.true.)
+        firstc = .false.
+    end if
+
+    position = 0
+    call ssaddtolist (position,time,outarray)
+
+    ! compartment information
+    do i = 1, n_rooms
+        roomptr => roominfo(i)
+        call ssaddtolist(position,roomptr%temp(u)-kelvin_c_offset,outarray)
+        if (.not.roomptr%shaft) then
+            call ssaddtolist(position,roomptr%temp(l)-kelvin_c_offset,outarray)
+            call ssaddtolist(position,roomptr%depth(l),outarray)
+        end if
+        ! changed to assure that the relative pressure is consistant to assumptions in smokeview. 
+        call ssaddtolist(position,roomptr%absp - pressure_ref,outarray)
+        call ssaddtolist(position,roomptr%rho(u),outarray)
+        if (.not.roomptr%shaft) call ssaddtolist(position,roomptr%rho(l),outarray)
+        call ssaddtolist(position,roomptr%species_output(u,soot),outarray)
+        if (.not.roomptr%shaft) call ssaddtolist(position,roomptr%species_output(l,soot),outarray)
+        do j = 1, 4
+            call ssaddtolist(position,roomptr%t_surfaces(1,iwptr(j))-kelvin_c_offset,outarray)
+        end do
+    end do
+
+    ! fires
+    if (n_fires/=0) then
+        do i = 1, n_fires
+            fireptr => fireinfo(i)
+            roomptr => roominfo(fireptr%room)
+            xf = location_factor(fireptr%firearea, fireptr%x_position, fireptr%y_position, roomptr%cwidth, roomptr%cdepth)
+            f_height = flame_height (fireptr%qdot_actual*xf*0.001_eb,fireptr%firearea*xf,roomptr%absp,roomptr%temp(l))
+            call ssaddtolist (position,fireptr%qdot_actual/1000.,outarray)
+            call ssaddtolist (position,f_height,outarray)
+            call ssaddtolist (position,fireptr%z_position+fireptr%z_offset,outarray)
+            call ssaddtolist (position,fireptr%firearea,outarray)
+        end do
+    end if
+
+    ! horizontal vents
+    do i = 1, n_hvents
+        ventptr=>hventinfo(i)
+        avent = ventptr%current_area
+        call ssaddtolist (position,avent,outarray)
+        ! flow slabs for the vent
+        slabs = ventptr%n_slabs
+        call ssaddtolist (position,slabs,outarray)
+        do j = 1, mxfslab
+            call ssaddtolist(position,ventptr%temp_slab(j),outarray)
+            call ssaddtolist(position,ventptr%flow_slab(j),outarray)
+            call ssaddtolist(position,ventptr%ybot_slab(j),outarray)
+            call ssaddtolist(position,ventptr%ytop_slab(j),outarray)
+        end do
+    end do
+
+    ! vertical vents
+    do i = 1, n_vvents
+        ventptr => vventinfo(i)
+        avent = ventptr%current_area
+        call ssaddtolist (position,avent,outarray)
+        ! flow slabs for the vent
+        slabs = ventptr%n_slabs
+        call ssaddtolist (position,slabs,outarray)
+        do j = 2, 1, -1
+            vflow = ventptr%flow_slab(j)
+            if (ventptr%room1<=n_rooms.and.j==1) vflow = -vflow
+            call ssaddtolist(position,ventptr%temp_slab(j),outarray)
+            call ssaddtolist(position,vflow,outarray)
+            call ssaddtolist(position,ventptr%ybot_slab(j),outarray)
+            call ssaddtolist(position,ventptr%ytop_slab(j),outarray)
+        end do
+    end do
+
+    ! Mechanical endpoints follow the same order as the MVENTPOS geometry records.
+    do i = 1, n_mvents
+        ventptr => mventinfo(i)
+        do endpoint = 1, 2
+            iroom = ventptr%room1
+            if (endpoint==2) iroom = ventptr%room2
+            roomptr => roominfo(iroom)
+            avent = ventptr%diffuser_area(endpoint)*ventptr%opening_fraction
+            call ssaddtolist(position,avent,outarray)
+            call ssaddtolist(position,2._eb,outarray)
+            vheight = roomptr%z0 + ventptr%height(endpoint)
+            half_width = sqrt(ventptr%diffuser_area(endpoint))/2
+            layer_height = max(vheight-half_width,min(roomptr%depth(l)+roomptr%z0,vheight+half_width))
+            do j = u, l
+                slab_bottom = vheight-half_width
+                slab_top = vheight+half_width
+                if (ventptr%orientation(endpoint)==1) then
+                    if (j==u) slab_bottom = layer_height
+                    if (j==l) slab_top = layer_height
+                else
+                    if (j==u) slab_bottom = vheight
+                    if (j==l) slab_top = vheight
+                end if
+                call ssaddtolist(position,roomptr%temp(j),outarray)
+                call ssaddtolist(position,-ventptr%mflow(endpoint,j),outarray)
+                call ssaddtolist(position,slab_bottom,outarray)
+                call ssaddtolist(position,slab_top,outarray)
+            end do
+        end do
+    end do
+
+    ! target temperature
+    if (n_targets/=0) then
+        do i = 1, n_targets
+            targptr => targetinfo(i)
+            call ssaddtolist(position,targptr%temperature(targptr%depth_index)-kelvin_c_offset,outarray)
+        end do
+    end if
+    call ssprintresults (iofilsmvzone, position, outarray)
+
+    end subroutine output_spreadsheet_smokeview
+    
+    ! --------------------------- output_spreadsheet_diag -------------------------------------------
+
+    subroutine output_spreadsheet_diag (time)
+
+    ! writes to the {project}_diagnostics.csv file, the diagnostic parameters
+
+    real(eb), intent(in) :: time
+
+    logical :: firstc = .true.
+    integer :: position, i, j
+    type(room_type), pointer :: roomptr
+
+    save firstc
+
+    ! headers
+    if (firstc) then
+        call ssheaders_diagnosis
+        firstc = .false.
+    end if
+
+    position = 0
+    outarray = 0._eb
+    call ssaddtolist (position,time,outarray)
+
+    ! compartment information
+    do i = 1, n_rooms
+        roomptr => roominfo(i)
+        do j = 1, 10
+            call ssaddtolist (position,roomptr%chi(j),outarray)
+        end do
+    end do
+
+    call ssprintresults (iofilssdiag, position, outarray)
+    
+    end subroutine output_spreadsheet_diag
+    
+end module spreadsheet_routines

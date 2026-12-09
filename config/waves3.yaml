@@ -1,0 +1,12 @@
+version: 1
+name: wave3-gap-filler-e3sm
+description: >
+  E3SM (BSD-3-Clause) to close part of the 10M LOC gap.
+  Authorized by sources/approvals/wave3.json. Fetched separately from OpenFAST
+  to stay within the 900 MB per-wave budget.
+sources:
+  - source_id: e3sm
+    access: github
+    repo: E3SM-Project/E3SM
+    branch: master
+    max_bytes: 600000000

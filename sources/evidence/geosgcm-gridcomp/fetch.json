@@ -1,0 +1,12 @@
+{
+  "access": "github-archive",
+  "branch": "main",
+  "bytes": 3970471,
+  "commit": "05275a77874f54e29a370e45df6309c104cd44b5",
+  "files_extracted": 935,
+  "repo": "GEOS-ESM/GEOSgcm_GridComp",
+  "retrieved_at": "2026-12-08T01:46:26Z",
+  "sha256": "a4f7cd5b0faf053c82529712ed9c2dcb1c52ff99b1cc71358d9d86d075b81d12",
+  "source_id": "geosgcm-gridcomp",
+  "url": "https://codeload.github.com/GEOS-ESM/GEOSgcm_GridComp/tar.gz/05275a77874f54e29a370e45df6309c104cd44b5"
+}

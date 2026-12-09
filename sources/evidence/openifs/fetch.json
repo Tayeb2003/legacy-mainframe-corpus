@@ -1,0 +1,12 @@
+{
+  "access": "github-archive",
+  "branch": "main",
+  "bytes": 7712284,
+  "commit": "60b955f06c73975bb7e60e8b82ead5be81c08d31",
+  "files_extracted": 4529,
+  "repo": "ecmwf-ifs/openifs",
+  "retrieved_at": "2026-12-08T02:29:17Z",
+  "sha256": "bd8a55474351603306d913e619b2620993ef65b5f7b54529e5801a523b0e219b",
+  "source_id": "openifs",
+  "url": "https://codeload.github.com/ecmwf-ifs/openifs/tar.gz/60b955f06c73975bb7e60e8b82ead5be81c08d31"
+}

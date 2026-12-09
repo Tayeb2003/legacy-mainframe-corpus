@@ -1,0 +1,12 @@
+{
+  "access": "github-archive",
+  "branch": "master",
+  "bytes": 90714546,
+  "commit": "09d4762b18ab8bc8ff3a04fd01eb06298c4f6111",
+  "files_extracted": 8233,
+  "repo": "NASA-LIS/LISF",
+  "retrieved_at": "2026-12-08T02:30:34Z",
+  "sha256": "c191343f0237ae920b1b4297d77c478c8ccb86514ab842c19faa6a05982bc45e",
+  "source_id": "lisf",
+  "url": "https://codeload.github.com/NASA-LIS/LISF/tar.gz/09d4762b18ab8bc8ff3a04fd01eb06298c4f6111"
+}

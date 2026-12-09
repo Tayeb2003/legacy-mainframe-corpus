@@ -1,0 +1,12 @@
+{
+  "access": "github-archive",
+  "branch": "develop",
+  "bytes": 68954,
+  "commit": "ed9ad91e5b7016ae7e9651d0020d0f7aa26ce017",
+  "files_extracted": 35,
+  "repo": "GEOS-ESM/GEOSldas",
+  "retrieved_at": "2026-12-08T01:46:27Z",
+  "sha256": "3783d81caa531d1bc669734f5975b0c79588e5071a1579fd200fdd031dd5e58b",
+  "source_id": "geosldas",
+  "url": "https://codeload.github.com/GEOS-ESM/GEOSldas/tar.gz/ed9ad91e5b7016ae7e9651d0020d0f7aa26ce017"
+}

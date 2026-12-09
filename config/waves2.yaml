@@ -1,0 +1,26 @@
+version: 1
+name: wave2-green
+description: >
+  Sub-1-GB strict-green scientific Fortran supplement. Aggregate per-source
+  caps total 750 MB, below the 1 GB bulk-fetch approval threshold.
+sources:
+  - source_id: wrf
+    access: git
+    repo: wrf-model/WRF
+    branch: master
+    max_bytes: 300000000
+  - source_id: geoschem
+    access: github
+    repo: geoschem/geos-chem
+    branch: main
+    max_bytes: 200000000
+  - source_id: ctsm
+    access: github
+    repo: ESCOMP/CTSM
+    branch: master
+    max_bytes: 150000000
+  - source_id: modflow6
+    access: github
+    repo: MODFLOW-ORG/modflow6
+    branch: develop
+    max_bytes: 100000000

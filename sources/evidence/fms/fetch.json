@@ -1,0 +1,12 @@
+{
+  "access": "github-archive",
+  "branch": "main",
+  "bytes": 1808589,
+  "commit": "7745cbaf6020a4df7ba8aa631b877ed980dc57c1",
+  "files_extracted": 770,
+  "repo": "NOAA-GFDL/FMS",
+  "retrieved_at": "2026-12-08T01:45:51Z",
+  "sha256": "ff02ba0f61e9a948ba1177d1545a35a94eccd24c35b478870d788225a828e7d1",
+  "source_id": "fms",
+  "url": "https://codeload.github.com/NOAA-GFDL/FMS/tar.gz/7745cbaf6020a4df7ba8aa631b877ed980dc57c1"
+}

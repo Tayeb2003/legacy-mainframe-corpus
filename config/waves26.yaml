@@ -1,0 +1,14 @@
+version: 1
+name: wave26-gap-filler-v
+description: NASA LISF and DSSAT CSM (Apache-2.0/BSD-3-Clause). Authorized by sources/approvals/bulk-wave5-9.json.
+sources:
+  - source_id: lisf
+    access: github
+    repo: NASA-LIS/LISF
+    branch: master
+    max_bytes: 550000000
+  - source_id: dssat
+    access: github
+    repo: DSSAT/dssat-csm-os
+    branch: develop
+    max_bytes: 180000000

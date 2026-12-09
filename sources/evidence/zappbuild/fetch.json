@@ -1,0 +1,11 @@
+{
+  "branch": "main",
+  "bytes": 1375372,
+  "commit": "796f48dd82ee9361661daf72966e0d3a13326237",
+  "files_extracted": 170,
+  "repo": "IBM/dbb-zappbuild",
+  "retrieved_at": "2026-12-07T15:51:43Z",
+  "sha256": "e401368639de36add26ac0c786779ab6a5f4fd4b3975f95fbc383c3bfd6bc261",
+  "source_id": "zappbuild",
+  "url": "https://codeload.github.com/IBM/dbb-zappbuild/tar.gz/796f48dd82ee9361661daf72966e0d3a13326237"
+}

@@ -1,0 +1,12 @@
+{
+  "access": "github-archive",
+  "branch": "master",
+  "bytes": 32171306,
+  "commit": "a69967271b4b6a5575ff293ae8e6d9ecf6e08fa0",
+  "files_extracted": 9263,
+  "repo": "E3SM-Project/E3SM",
+  "retrieved_at": "2026-12-07T17:36:13Z",
+  "sha256": "7f333a8a4cf55c8b6f282a8950639dae0cb0c3be920e43f2a038efd981409765",
+  "source_id": "e3sm",
+  "url": "https://codeload.github.com/E3SM-Project/E3SM/tar.gz/a69967271b4b6a5575ff293ae8e6d9ecf6e08fa0"
+}

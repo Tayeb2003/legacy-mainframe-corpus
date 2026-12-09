@@ -1,0 +1,12 @@
+{
+  "access": "github-archive",
+  "branch": "main",
+  "bytes": 1344732,
+  "commit": "031129e4a31ec4f71d59d6ba011c286674fa7267",
+  "files_extracted": 271,
+  "repo": "NGEET/fates",
+  "retrieved_at": "2026-12-08T01:46:16Z",
+  "sha256": "67c5e2b3c21a54c44d167cc607fd54424ff7c76659e7e5ec231b1465266acdc7",
+  "source_id": "fates",
+  "url": "https://codeload.github.com/NGEET/fates/tar.gz/031129e4a31ec4f71d59d6ba011c286674fa7267"
+}

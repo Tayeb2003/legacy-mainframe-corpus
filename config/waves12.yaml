@@ -1,0 +1,14 @@
+version: 1
+name: wave12-gap-filler-h
+description: Strict-green gap-filler batch H (SCORPIO, MAM4xx). Authorized by sources/approvals/bulk-wave5-9.json.
+sources:
+  - source_id: scorpio
+    access: github
+    repo: E3SM-Project/scorpio
+    branch: master
+    max_bytes: 400000000
+  - source_id: mam4xx
+    access: github
+    repo: E3SM-Project/mam4xx
+    branch: main
+    max_bytes: 50000000

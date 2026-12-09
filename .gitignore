@@ -1,0 +1,39 @@
+# This repository lives in a home directory. Ignore everything by default so
+# unrelated personal files can never be committed accidentally.
+/*
+!.gitignore
+!README.md
+!Makefile
+!pyproject.toml
+!requirements.lock
+!Dockerfile
+!STATE.md
+!DATACARD.md
+!pipeline/
+!config/
+!sources/
+!prospects/
+!quarantine/
+!reports/
+!tests/
+
+# Generated data, packages, tools, and caches are never committed.
+data/
+dist/
+.tools/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+
+# Keep quarantine metadata, never quarantined raw content.
+quarantine/raw/
+quarantine/normalized/
+
+# Signed agreements live in an access-controlled vault, not Git.
+sources/agreements/documents/
+
+# Legacy corpus source code (open, green-licensed) is committed for review.
+!dist/
+!dist/raw/

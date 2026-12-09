@@ -1,0 +1,616 @@
+#include "MAPL_Generic.h"
+
+module GEOS_HSGridCompMod
+
+   !BOP
+   ! \renewcommand{\comp}{{\tt GEOS\_HSGridCompMod}}
+   !
+   ! !MODULE: GEOS_HSGridCompMod
+   !
+   ! !DESCRIPTION:
+   !
+   !  \comp  implements the Held and Suarez (1994) benchmark
+   !  forcing for global atmospheric dynamical cores.
+   !  The Williamson, et al. (1998) stratospheric modifications
+   !  to the benchmark are also implemented, and a mechanism is included to add
+   !  a localized, gaussian heat source.
+   !
+   !
+   !  {\it Scientific Basis:}
+   !
+   ! {\bf The Held-Suarez forcing:}
+   !The wind tendencies are given by
+   !$$
+   !\frac{\partial {\bf v}}{\partial t} = \cdots - k_v(\sigma) \, {\bf v}
+   !$$
+   !where
+   !$$
+   ! k_v(\sigma) = k_f f_1(\sigma)
+   !$$
+   !and
+   !$$
+   ! f_1(\sigma) = \max \left[\,0, \frac{\sigma - \sigma_b}{1 - \sigma_b} \right]
+   !$$
+   !
+   ! The heating tendencies are given by:
+   !$$
+   !\frac{\partial T}{\partial t} = \cdots - k_T(\phi,\sigma) \left[\, T - T_{eq}(\phi,p) \,\right]
+   !$$
+   !$$
+   !T_{eq} = \max \left[   T_{strat},
+   !   \left(\frac{p}{p_\circ}\right)^\kappa
+   !   \left( T_0  - (\Delta T)_y\,\sin^2\!\phi
+   !          - (\Delta\theta)_z  \log\left(\frac{p}{p_\circ}\right) \cos^2\!\phi\,
+   !   \right)     \right]
+   !$$
+   !where
+   !$$
+   !k_T = k_a + (k_s - k_a) \cos^4\!\phi \, f_1(\sigma).
+   !$$
+   !
+   ! The parameter values suggested by Held and Suarez (1994) are:
+   ! $$\sigma_b = .7,$$
+   ! $$k_f = 1 \hbox{ day}^{-1},$$
+   ! $$k_a = \frac{1}{40 \hbox{ days}},$$
+   ! $$k_s = \frac{1}{4 \hbox{ days}},$$
+   ! $$(\Delta T)_y = 60  \hbox{K },$$
+   ! $$(\Delta \theta)_z = 10 \hbox{K },$$
+   ! $$T_{strat} = 200 \hbox{K },$$
+   ! $$T_0 = 315 \hbox{K }.$$
+   !
+   ! {\bf The Williamson Modification:}
+   !  Williamson's modification in the stratosphere simply alters $T_{eq}$ at upper levels.
+   !  For $p<p_D$, the constant HS value is replaced with the following distribution:
+   !$$
+   !T_{eq} = T_{strat} \,\left[
+   ! \min \left(1,\frac{p}{p_D}\right)^\frac{R_d \gamma_D}{g} +
+   ! \min \left(1,\frac{p}{p_I}\right)^\frac{R_d \gamma_I}{g} - 1 \right],
+   !$$
+   ! where $T_{strat}$ is as in HS,
+   !$$
+   !  p_I = p_D - \frac{p_D-p(\sigma=0)}{2}( 1 + \tanh(\alpha\frac{|\phi|-\phi_0}{(\delta\phi)_0})),
+   !$$
+   !and defaults for the other parameters are
+   !  $\gamma_I=-3.345 \times 10^{-3}$ K m$^{-1}$,
+   !                $\gamma_D=2.0 \times 10^{-3}$ K m$^{-1}$,
+   !$p_D = 100 \hbox{ hPa} $,
+   !$\alpha = 2.65 $,
+   !$(\delta\phi)_0 = 15^\circ $,
+   !$\phi_0 = 60^\circ $.
+   !
+   ! {\bf The Local Heat Source:}
+   ! A local heat form can also be included. It has the form
+   !$$
+   !  Q(\lambda,\phi) = Q_{max} e^{ -\frac{1}{2}
+   !    \left( \frac{(\phi_h-\phi)^2}{(\delta\phi)_h^2}
+   !   +       \frac{(\lambda_h-\lambda)^2}{(\delta\lambda)_h^2} \right) }
+   !     h(p),
+   !$$
+   !where $\lambda$ is the longitude, $p_s$ is the surface pressure,
+   !\begin{equation*}
+   !     h(p) = \left\{ \begin{array}{ll}
+   !                     0   &  \mbox{ $p < p_1$} \\
+
+   !                     \sin(\pi  \frac{p_s-p}{p_s-p_1}) & \mbox{$ p_1 \le p < p_s$}, \\
+   !                   \end{array}
+   !            \right.
+   !\end{equation*}
+   !  $Q_{max}$ is in K day$^{-1}$, with a default of zero, and defaults for the
+   !  other parameters are $\phi_h=\lambda_h=0$,
+   !  $(\delta\phi)_h=5^\circ$, $(\delta\lambda)_h=30^\circ$,
+   !  $p_1=$0 hPa.
+   !
+   !
+   !
+   !  {\it Code Implementation:}
+   !
+   !
+   !   All HS parameters are
+   !  optionally adjustable from the configuration, with published values
+   !  being the defaults.  Its parameters are also adjustable
+   !  from the configuration and also default to published values. The Williamson
+   !  modification can be disabled by choosing $p_D=0$. Finally, we also include
+   !  a mechanism for adding a localized, gaussian heat source whose strength and shape can
+   !  be controlled from the configuration. This is zero by default.
+   !
+   ! {\it References:}
+   !
+   !  Held, I. M., and M. J. Suarez, 1994: A proposal for the intercomparison
+   !  of the dynamical cores of atmospheric general circulation models. {\em Bulletin
+   !  of the American Meteorological Society}, {\bf 75(10)}, 1825-1830.
+   !
+   !  Williamson, D.L., J. G. Olson, and B. A. Boville, 1998: A comparison of
+   !  semi-Lagrangian and Eulerian tropical climate simulations. {\em Mon. Wea. Rev.},
+   !  {\bf 126}, 1001-1012
+   !
+
+   !USES:
+
+   use ESMF
+   use MAPL, only: MAPL_AddImportSpec, MAPL_AddExportSpec, MAPL_AddInternalSpec
+   use MAPL, only: MAPL_DimsHorzVert, MAPL_DimsHorzOnly
+   use MAPL, only: MAPL_VLocationCenter, MAPL_VLocationEdge, MAPL_VLocationNone
+   use MAPL, only: MAPL_RestartSkip
+   use MAPL, only: MAPL_GridCompSetEntryPoint, MAPL_GenericSetServices, MAPL_GenericInitialize
+   use MAPL, only: MAPL_MetaComp
+   use MAPL, only: MAPL_Get, MAPL_GetObjectFromGC, MAPL_GetPointer, MAPL_GetResource
+   use MAPL, only: MAPL_VerifyFriendly
+   use MAPL, only: MAPL_TimerAdd, MAPL_TimerOn, MAPL_TimerOff
+   use MAPL, only: MAPL_Verify, MAPL_Return, MAPL_ASRT
+   use MAPL_Constants, only: MAPL_PI, MAPL_GRAV, MAPL_P00, MAPL_KAPPA, MAPL_RGAS, MAPL_CP
+
+   implicit none
+   private
+
+   !PUBLIC MEMBER FUNCTIONS:
+
+   public SetServices
+
+   !EOP
+
+contains
+
+   !BOP
+   !IROUTINE: SetServices -- Sets ESMF services for this component
+   !DESCRIPTION:  This version uses the MAPL\_GenericSetServices, which sets
+   !              the Initialize and Finalize services, as well as allocating
+   !   our instance of the MAPL\_MetaComp and putting it in the
+   !   gridded component (GC). The MAPL\_MetaComp contains an ESMF state to use as
+   !   an internal state. This routine describes the contents of this Internal state,
+   !   as well as of the conventional Import and Export states by making call
+   !   to MAPL.
+   !INTERFACE:
+   subroutine SetServices(gc, rc)
+      !ARGUMENTS:
+      type(ESMF_GridComp), intent(inout) :: gc ! gridded component
+      integer, optional, intent(out) :: rc ! return code
+
+      !EOP
+
+      ! ErrLog Variables
+      character(len=ESMF_MAXSTR) :: IAm
+      integer :: status
+      character(len=ESMF_MAXSTR) :: comp_name
+
+      ! Get my name and set-up traceback handle
+      IAm = 'SetServices'
+      call ESMF_GridCompGet(gc, name=comp_name, _RC)
+      IAm = trim(comp_name) // trim(IAm)
+
+      ! Set Data Services for the GC
+
+      !IROUTINE: State Descriptions
+      !DESCRIPTION: The component uses all three states (Import, Export
+      !  and Internal). There is no Private (non-ESMF) Internal state. All
+      !  three are managed by MAPL. The Internal state contains only invariant,
+      !  horizontally dependent quantities that are set in Initialize, therefore
+      !  it never needs checkpointing.
+
+      ! Set state variable specs
+#include "HS_Import___.h"
+#include "HS_Export___.h"
+#include "HS_Internal___.h"
+
+      ! Set the Initialize and Run entry points
+      call MAPL_GridCompSetEntryPoint(gc, ESMF_METHOD_INITIALIZE, Initialize, _RC)
+      call MAPL_GridCompSetEntryPoint(gc, ESMF_METHOD_RUN, Run, _RC)
+
+      ! Set the Profiling timers
+      call MAPL_TimerAdd(gc, name="RUN", _RC)
+      call MAPL_TimerAdd(gc, name="INIT", _RC)
+
+      ! SetServices clean-up on the way back up through the hierarchy
+      call MAPL_GenericSetServices(gc, _RC)
+
+      ! All Done
+      _RETURN(_SUCCESS)
+   end subroutine SetServices
+
+   !BOP
+   !IROUTINE: Initialize
+   !DESCRIPTION: Here we initialize the internal state, which in HS contains
+   !   two-dimensional invariant arrays used in the forcing calculations. They
+   !   are done here simply for economy. Initialize calls MAPL\_GenericInitialize.
+   !   If the import state needs to be restarted, MAPL will do it
+   !   if a restart file is provided.
+
+   !INTERFACE:
+   subroutine Initialize(gc, import, export, clock, rc)
+      !ARGUMENTS:
+      type(ESMF_GridComp), intent(inout) :: gc ! Gridded component
+      type(ESMF_State), intent(inout) :: import ! Import state
+      type(ESMF_State), intent(inout) :: export ! Export state
+      type(ESMF_Clock), intent(inout) :: clock ! The clock
+      integer, optional, intent(out) :: rc ! Error code
+
+      !EOP
+      ! ErrLog Variables
+      character(len=ESMF_MAXSTR) :: IAm
+      integer :: status
+      character(len=ESMF_MAXSTR) :: comp_name
+
+      ! Pointers to geography info in the MAPL MetaComp
+      real, pointer :: LATS(:, :)
+      real, pointer :: LONS(:, :)
+
+      ! Pointers to internals
+#include "HS_DeclarePointer___.h"
+
+      ! Local variables
+      real :: DX, DY, X0, Y0
+      real :: AFAC, PHI0, QMAX
+
+      ! Local derived type aliases
+      type(MAPL_MetaComp), pointer :: MAPL
+      type(ESMF_State) :: internal
+
+      ! Get the target components name and set-up traceback handle.
+      IAm = "Initialize"
+      call ESMF_GridCompGet(gc, name=comp_name, _RC)
+      IAm = trim(comp_name) // IAm
+
+      ! Get my instance of the MAPL MetaComp
+      call MAPL_GetObjectFromGC(gc, MAPL, _RC)
+
+      ! Call Generic Initialize
+      call MAPL_GenericInitialize(gc, import, export, clock, _RC)
+
+      ! Start total timer
+      call MAPL_TimerOn(MAPL, "TOTAL")
+      call MAPL_TimerOn(MAPL, "INIT")
+
+      ! Get coordinate information from MAPL_MetaComp
+      call MAPL_Get(MAPL, &
+           LATS=LATS, & ! These are in radians
+           LONS=LONS, & ! These are in radians
+           INTERNAL_ESMF_STATE=internal, &
+           _RC)
+
+      ! Get pointers to internal variables
+#include "HS_GetPointer___.h"
+
+      ! Initialize geometric factors
+      SPHI2 = sin(LATS)**2
+      CPHI2 = cos(LATS)**2
+
+      ! Precompute Local heating distribution
+
+      !BOR
+      !RESOURCE_ITEM: K day-1 :: Local heating
+      call MAPL_GetResource(MAPL, QMAX, 'QMAX:', DEFAULT=.000, _RC)
+
+      if (QMAX /= 0.0) then
+
+         ! Get local heating parameters from the configuration
+
+         !RESOURCE_ITEM: degrees :: Central longitude of local heating, $\lambda_h$
+         call MAPL_GetResource(MAPL, X0, 'X0:', DEFAULT=0.0, _RC)
+         !RESOURCE_ITEM: degrees :: Central latitude of local heating, $\phi_h$
+         call MAPL_GetResource(MAPL, Y0, 'Y0:', DEFAULT=0.0, _RC)
+         !RESOURCE_ITEM: degrees :: Longitudinal width of local heating, $(\delta\lambda)_h$
+         call MAPL_GetResource(MAPL, DX, 'DX:', DEFAULT=30., _RC)
+         !RESOURCE_ITEM: degrees :: Latitudinal width of local heating, $(\delta\phi)_h$
+         call MAPL_GetResource(MAPL, DY, 'DY:', DEFAULT=5.0, _RC)
+
+         ! Horizontal structure of optional stationary heat source
+         X0 = X0 * (MAPL_PI / 180.0)
+         Y0 = Y0 * (MAPL_PI / 180.0)
+         DX = DX * (MAPL_PI / 180.0)
+         DY = DY * (MAPL_PI / 180.0)
+
+         HFCN = ((LONS - X0) / DX)**2
+         HFCN = min(HFCN, ((LONS + 360. - X0) / DX)**2)
+         HFCN = min(HFCN, ((LONS - 360. - X0) / DX)**2)
+
+         HFCN = HFCN + ((LATS - Y0) / DY)**2
+
+         where (HFCN < 10.)
+            HFCN = exp(-0.5 * HFCN)
+            elsewhere
+            HFCN = 0.0
+         end where
+      else
+         HFCN = 0.0
+      end if
+
+      ! Get Williamson parameters from the configuration
+      !RESOURCE_ITEM: 1 :: Williamson's $\alpha$ parameter
+      call MAPL_GetResource(MAPL, AFAC, 'AFAC:', DEFAULT=2.65 / 15., _RC)
+      !RESOURCE_ITEM: degrees :: Williamson's $\phi_o$ parameter
+      call MAPL_GetResource(MAPL, PHI0, 'PHI0:', DEFAULT=60., _RC)
+      !EOR
+
+      ! Horizontal structure of Willianson parameterization
+      P_I = (1.0 + tanh(AFAC * (abs(LATS) - PHI0)))
+
+      ! All Done
+      call MAPL_TimerOff(MAPL, "INIT")
+      call MAPL_TimerOff(MAPL, "TOTAL")
+
+      _RETURN(_SUCCESS)
+   end subroutine Initialize
+
+   !BOP
+   !IROUTINE: Run
+   !DESCRIPTION: The Run method of the HS Gridded Component. It computes
+   !  tendencies for temperature and winds as described above,
+   !  as well as a number of
+   !  diagnostics. These are all optional Exports. The input winds
+   !  and/or temperatures may be Friendly. All Friendlies are updated
+   !  using a time step
+   !  obtained from 'RUN\_DT:' in the configuration. Both U and V must be
+   !  Friendly for the wind to be updated. It is an error for one to be Friendly
+   !  and not the other.
+
+   !INTERFACE:
+   subroutine Run(gc, import, export, clock, rc)
+      !ARGUMENTS:
+      type(ESMF_GridComp), intent(inout) :: gc ! Gridded component
+      type(ESMF_State), intent(inout) :: import ! Import state
+      type(ESMF_State), intent(inout) :: export ! Export state
+      type(ESMF_Clock), intent(inout) :: clock ! The clock
+      integer, optional, intent(out) :: rc ! Error code
+
+      !EOP
+      ! ErrLog Variables
+      character(len=ESMF_MAXSTR) :: IAm
+      integer :: status
+      character(len=ESMF_MAXSTR) :: comp_name
+
+      ! Local derived type aliases
+      type(MAPL_MetaComp), pointer :: MAPL
+      type(ESMF_State) :: internal
+      type(ESMF_Grid) :: GRID
+      type(ESMF_Logical) :: Friendly
+
+      ! Pointers to imports/internals/exports
+#include "HS_DeclarePointer___.h"
+
+      ! Scratch arrays and working pointers
+      real, allocatable, dimension(:, :) :: PII
+      real, allocatable, dimension(:, :) :: DP
+      real, allocatable, dimension(:, :) :: PL
+      real, allocatable, dimension(:, :) :: UU
+      real, allocatable, dimension(:, :) :: VV
+      real, allocatable, dimension(:, :) :: VR
+      real, allocatable, dimension(:, :) :: TE
+      real, allocatable, dimension(:, :) :: F1
+      real, allocatable, dimension(:, :) :: RR
+      real, allocatable, dimension(:, :) :: DS
+      real, allocatable, dimension(:, :) :: DM
+      real, allocatable, dimension(:, :) :: PK
+
+      real, pointer, dimension(:, :) :: PS
+      real, pointer, dimension(:, :) :: PT
+
+      integer :: L
+      integer :: IM, JM, LM
+      integer :: FRICQ
+
+      logical :: FriendlyTemp
+      logical :: FriendlyWind
+
+      real :: DT
+      real :: KA
+      real :: KS
+      real :: KF
+
+      ! 8 Held-Suarez parameters
+      real :: SIG1
+      real :: TAUA
+      real :: TAUS
+      real :: TAUF
+      real :: DELV1
+      real :: DELH
+      real :: T0
+      real :: TSTRT
+
+      ! 3 Localized heating parameters
+      real :: P_1
+      real :: QMAX
+
+      ! 3 Williamson parameters
+      real :: P_D
+      real :: GAM_I
+      real :: GAM_D
+
+      real, parameter :: DAYLEN = 86400.
+
+      ! Get the target components name and set-up traceback handle.
+      IAm = "Run"
+      call ESMF_GridCompGet(gc, name=comp_name, _RC)
+      IAm = trim(comp_name) // trim(IAm)
+
+      ! Get my MAPL_MetaComp
+      call MAPL_GetObjectFromGC(gc, MAPL, _RC)
+
+      ! Start the TOTAL timer
+      call MAPL_TimerOn(MAPL, "TOTAL")
+      call MAPL_TimerOn(MAPL, "RUN")
+
+      ! Get esmf internal state from generic state.
+      call MAPL_Get(MAPL, &
+           IM=IM, JM=JM, LM=LM, &
+           INTERNAL_ESMF_STATE=internal, &
+           _RC)
+
+      ! Pointers to internals
+#include "HS_GetPointer___.h"
+
+      ! Get parameters from the configuration
+
+      ! 8 Held-Suarez parameters
+      !BOR
+      !RESOURCE_ITEM: days :: H-S $k_a^{-1}$ parameter
+      call MAPL_GetResource(MAPL, TAUA, 'TAUA:', DEFAULT=40., _RC)
+      !RESOURCE_ITEM: days :: H-S $k_s^{-1}$ parameter
+      call MAPL_GetResource(MAPL, TAUS, 'TAUS:', DEFAULT=4.0, _RC)
+      !RESOURCE_ITEM: days :: H-S $k_f^{-1}$ parameter
+      call MAPL_GetResource(MAPL, TAUF, 'TAUF:', DEFAULT=1.0, _RC)
+      !RESOURCE_ITEM: days :: H-S $\sigma_b$ parameter
+      call MAPL_GetResource(MAPL, SIG1, 'SIG1:', DEFAULT=0.7, _RC)
+      !RESOURCE_ITEM: K :: H-S $T_o$ parameter
+      call MAPL_GetResource(MAPL, T0, 'T0:', DEFAULT=315., _RC)
+      !RESOURCE_ITEM: K :: H-S $(\Delta \theta)_z$ parameter
+      call MAPL_GetResource(MAPL, DELV1, 'DELV1:', DEFAULT=10., _RC)
+      !RESOURCE_ITEM: K :: H-S $(\Delta T)_y$ parameter
+      call MAPL_GetResource(MAPL, DELH, 'DELH:', DEFAULT=60., _RC)
+      !RESOURCE_ITEM: K :: H-S $T_{strat}$ parameter
+      call MAPL_GetResource(MAPL, TSTRT, 'TSTRT:', DEFAULT=200., _RC)
+      !RESOURCE_ITEM: 1 OR 0 :: Controls addition of dissipation heat.
+      call MAPL_GetResource(MAPL, FRICQ, 'DISSQ:', DEFAULT=1, _RC)
+
+      ! 3 Localized heating parameters
+      !RESOURCE_ITEM: Pa :: Local heating $p_1$ parameter
+      call MAPL_GetResource(MAPL, P_1, 'P1:', DEFAULT=0.0, _RC)
+      call MAPL_GetResource(MAPL, QMAX, 'QMAX:', DEFAULT=0.0, _RC)
+
+      ! 3 Williamson parameters
+      !RESOURCE_ITEM: K m-1 :: Williamson's $\gamma_I$ parameter
+      call MAPL_GetResource(MAPL, GAM_I, 'GAM_I:', DEFAULT=-3.345e-3, _RC)
+      !RESOURCE_ITEM: K m-1 :: Williamson's $\gamma_D$ parameter
+      call MAPL_GetResource(MAPL, GAM_D, 'GAM_D:', DEFAULT=.002, _RC)
+      !RESOURCE_ITEM: Pa :: Williamson's $p_D$ parameter
+      call MAPL_GetResource(MAPL, P_D, 'P_D:', DEFAULT=1.E4, _RC)
+      !EOR
+
+      ! Check for Friendliness
+      Friendly = MAPL_VerifyFriendly(import, 'V', trim(comp_name), _RC)
+
+      FriendlyWind = Friendly == ESMF_TRUE
+
+      Friendly = MAPL_VerifyFriendly(import, 'U', trim(comp_name), _RC)
+
+      ASSERT_((Friendly == ESMF_TRUE) .eqv. FriendlyWind)
+
+      Friendly = MAPL_VerifyFriendly(import, 'TEMP', trim(comp_name), _RC)
+
+      FriendlyTemp = Friendly == ESMF_TRUE
+
+      ! If we have a friendly, we need a time step
+      if (FriendlyTemp .or. FriendlyWind) then
+         call MAPL_GetResource(MAPL, DT, 'RUN_DT', _RC)
+      end if
+
+      ! Allocate 10 2D scratch arrays
+      allocate(DP(IM, JM), _STAT)
+      allocate(PL(IM, JM), _STAT)
+      allocate(UU(IM, JM), _STAT)
+      allocate(VV(IM, JM), _STAT)
+      allocate(VR(IM, JM), _STAT)
+      allocate(TE(IM, JM), _STAT)
+      allocate(DS(IM, JM), _STAT)
+      allocate(PII(IM, JM), _STAT)
+      allocate(F1(IM, JM), _STAT)
+      allocate(RR(IM, JM), _STAT)
+      allocate(DM(IM, JM), _STAT)
+      allocate(PK(IM, JM), _STAT)
+
+      ! Begin calculations.
+      PS => PLE(:, :, LM)
+      PT => PLE(:, :, 0)
+
+      PII = P_D - (P_D - PT) * 0.5 * P_I
+
+      ! Initialize vertically integrated diagnostics
+      if (associated(DISS)) DISS = 0.0
+      if (associated(TAUX)) TAUX = 0.0
+      if (associated(TAUY)) TAUY = 0.0
+
+      ! Loop invariants
+      KA = 1.0 / (DAYLEN * TAUA)
+      KS = 1.0 / (DAYLEN * TAUS)
+      KF = 1.0 / (DAYLEN * TAUF)
+
+      LEVELS: do L = 1, LM
+
+         DP = (PLE(:, :, L) - PLE(:, :, L - 1))
+         PL = (PLE(:, :, L) + PLE(:, :, L - 1)) * 0.5
+         DM = DP / MAPL_GRAV
+         PK = (PL / MAPL_P00)**MAPL_KAPPA
+
+         ! H&S equilibrium temperature
+         TE = PK * (T0 - DELH * SPHI2 - DELV1 * CPHI2 * log(PL / MAPL_P00))
+         TE = max(TE, TSTRT)
+
+         ! Williamson Stratospheric modifications to equilibrium temperature
+         where (PL < P_D)
+            TE = TSTRT * (min(1.0, PL / P_D)**(MAPL_RGAS * GAM_D / MAPL_GRAV) &
+                 + min(1.0, PL / PII)**(MAPL_RGAS * GAM_I / MAPL_GRAV) - 1)
+         end where
+
+         !  Exports of equilibrium T and Theta
+         if (associated(T_EQ)) T_EQ(:, :, L) = TE
+         if (associated(THEQ)) THEQ(:, :, L) = TE / PK
+
+         ! Vertical structure of timescales in H&S.
+         F1 = max(0.0, ((PL / PS) - SIG1) / (1.0 - SIG1))
+
+         ! Atmospheric heating from H&S
+         RR = (KA + (KS - KA) * F1 * CPHI2**2) * (TE - TEMP(:, :, L))
+
+         if (associated(DTDT)) DTDT(:, :, L) = DP * RR
+         if (FriendlyTemp) TEMP(:, :, L) = TEMP(:, :, L) + DT * RR
+
+         ! Wind tendencies
+         UU = -U(:, :, L) * (F1 * KF)
+         VV = -V(:, :, L) * (F1 * KF)
+
+         if (associated(DUDT)) DUDT(:, :, L) = UU
+         if (associated(DVDT)) DVDT(:, :, L) = VV
+
+         if (FriendlyWind) then
+            U(:, :, L) = U(:, :, L) + DT * UU
+            V(:, :, L) = V(:, :, L) + DT * VV
+         end if
+
+         !  Frictional heating from H&S drag
+         DS = U(:, :, L) * UU + V(:, :, L) * VV
+
+         if (associated(DISS)) DISS = DISS - DS * DM
+         if (FRICQ /= 0) then
+            if (associated(DTDT)) DTDT(:, :, L) = DTDT(:, :, L) - DS * (DP / MAPL_CP)
+            if (FriendlyTemp) TEMP(:, :, L) = TEMP(:, :, L) - DS * (DT / MAPL_CP)
+         end if
+
+         !  Surface stresses from vertically integrated H&S surface drag
+         if (associated(TAUX)) TAUX = TAUX - UU * DM
+         if (associated(TAUY)) TAUY = TAUY - VV * DM
+
+         ! Localized heat source, if any
+         if ((associated(DTDT) .or. FriendlyTemp) .and. QMAX/=0.0) then
+            where (PL > P_1)
+               VR = HFCN * (QMAX / DAYLEN) * sin(MAPL_PI * (PS - PL) / (PS - P_1))
+               elsewhere
+               VR = 0.
+            end where
+
+            if (associated(DTDT)) DTDT(:, :, L) = DTDT(:, :, L) + DP * VR
+            if (FriendlyTemp) TEMP(:, :, L) = TEMP(:, :, L) + DT * VR
+         end if
+
+      end do LEVELS
+
+      ! Free 10 scratch arrays
+      deallocate(PK)
+      deallocate(DM)
+      deallocate(RR)
+      deallocate(F1)
+      deallocate(PII)
+      deallocate(DS)
+      deallocate(TE)
+      deallocate(VR)
+      deallocate(VV)
+      deallocate(UU)
+      deallocate(PL)
+      deallocate(DP)
+
+      ! Close timers
+      call MAPL_TimerOff(MAPL, "RUN")
+      call MAPL_TimerOff(MAPL, "TOTAL")
+
+      ! All Done
+      _RETURN(_SUCCESS)
+   end subroutine Run
+
+end module GEOS_HSGridCompMod

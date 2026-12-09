@@ -1,0 +1,39 @@
+version: 1
+seed: 20261207
+source_date_epoch: 1704067200
+paths:
+  data: data
+  dist: dist
+  reports: reports
+  quarantine: quarantine
+fetch:
+  user_agent: legacy-corpus-research/0.1 (public license review; no authentication)
+  timeout_seconds: 60
+  max_retries: 4
+  default_requests_per_second: 0.5
+  github_requests_per_second: 0.25
+  max_bytes_without_approval: 1000000000
+  max_requests_without_approval: 10000
+  wave1_soft_cap_bytes: 900000000
+  min_free_bytes: 20000000000
+  respect_robots: true
+loc:
+  tool: scc
+  version: 4.1.0
+  crosscheck_tool: cloc
+  crosscheck_version: '1.98'
+validation:
+  cobc_version: 3.1.2
+  gfortran_version: 13.3.0
+  timeout_seconds: 90
+  workers: 8
+dedupe:
+  near_threshold: 0.80
+  num_perm: 128
+  shingle_size: 5
+  split_train: 0.98
+  split_validation: 0.01
+  split_test: 0.01
+review:
+  sample_size: 200
+  seed: 20261207

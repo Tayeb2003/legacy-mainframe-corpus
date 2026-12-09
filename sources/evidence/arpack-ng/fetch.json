@@ -1,0 +1,12 @@
+{
+  "access": "github-archive",
+  "branch": "master",
+  "bytes": 1042161,
+  "commit": "315a4ac48aa8cc775548358776bd3fd87f73fb75",
+  "files_extracted": 492,
+  "repo": "opencollab/arpack-ng",
+  "retrieved_at": "2026-12-08T01:46:18Z",
+  "sha256": "14e33fc8ac18abaac6fcac90eced991898d1020158edf7db6fc193b9b97597e1",
+  "source_id": "arpack-ng",
+  "url": "https://codeload.github.com/opencollab/arpack-ng/tar.gz/315a4ac48aa8cc775548358776bd3fd87f73fb75"
+}

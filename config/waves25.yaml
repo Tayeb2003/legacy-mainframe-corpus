@@ -1,0 +1,24 @@
+version: 1
+name: wave25-gap-filler-u
+description: OpenIFS, NASA CFL3D, FEAPpv, MOPAC (Apache-2.0/BSD-3-Clause). Authorized by sources/approvals/bulk-wave5-9.json.
+sources:
+  - source_id: openifs
+    access: github
+    repo: ecmwf-ifs/openifs
+    branch: main
+    max_bytes: 120000000
+  - source_id: cfl3d
+    access: github
+    repo: nasa/CFL3D
+    branch: master
+    max_bytes: 250000000
+  - source_id: feappv
+    access: github
+    repo: sanjayg0/feappv
+    branch: master
+    max_bytes: 80000000
+  - source_id: mopac
+    access: github
+    repo: openmopac/mopac
+    branch: main
+    max_bytes: 120000000

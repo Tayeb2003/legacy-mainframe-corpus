@@ -1,0 +1,12 @@
+{
+  "access": "github-archive",
+  "branch": "master",
+  "bytes": 23563218,
+  "commit": "84a32148d47255719de8404446c7d78cbd5f1d56",
+  "files_extracted": 1727,
+  "repo": "NOAA-EMC/CRTM",
+  "retrieved_at": "2026-12-08T01:35:31Z",
+  "sha256": "46c7ea49fd43b52d73c94bdf620d9182a05c3faa3a86b392dd62667b0fb3a66b",
+  "source_id": "crtm",
+  "url": "https://codeload.github.com/NOAA-EMC/CRTM/tar.gz/84a32148d47255719de8404446c7d78cbd5f1d56"
+}

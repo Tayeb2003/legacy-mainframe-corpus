@@ -1,0 +1,12 @@
+{
+  "access": "github-archive",
+  "branch": "master",
+  "bytes": 24611326,
+  "commit": "cabe78c16d69c9fcde82ed698c5cd01da78b345e",
+  "files_extracted": 855,
+  "repo": "firemodels/cfast",
+  "retrieved_at": "2026-12-08T01:45:58Z",
+  "sha256": "26b3022e4ce466480f5754cc81e9d9fa6b57e0c63fa5979c193fbcbe448f56c3",
+  "source_id": "cfast",
+  "url": "https://codeload.github.com/firemodels/cfast/tar.gz/cabe78c16d69c9fcde82ed698c5cd01da78b345e"
+}

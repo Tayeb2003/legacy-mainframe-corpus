@@ -1,0 +1,12 @@
+{
+  "access": "github-archive",
+  "branch": "main",
+  "bytes": 2225106,
+  "commit": "36fabb6e1710f95c5bc75a95c14fe63c47339696",
+  "files_extracted": 1312,
+  "repo": "GEOS-ESM/MAPL",
+  "retrieved_at": "2026-12-08T01:46:21Z",
+  "sha256": "6ea743876b95085d14513ffd1a3893f5b8fb294c1d27c29ad8d666ac205f348d",
+  "source_id": "mapl",
+  "url": "https://codeload.github.com/GEOS-ESM/MAPL/tar.gz/36fabb6e1710f95c5bc75a95c14fe63c47339696"
+}

@@ -1,0 +1,12 @@
+{
+  "access": "github-archive",
+  "branch": "master",
+  "bytes": 3916428,
+  "commit": "d083ef340f32fd69cc551a07c7fa56a64c743c05",
+  "files_extracted": 614,
+  "repo": "Nek5000/Nek5000",
+  "retrieved_at": "2026-12-08T01:34:51Z",
+  "sha256": "3335f920203aef39a8c3a060276fd5056a4f1d855b55cd9c8327d37799cec955",
+  "source_id": "nek5000",
+  "url": "https://codeload.github.com/Nek5000/Nek5000/tar.gz/d083ef340f32fd69cc551a07c7fa56a64c743c05"
+}

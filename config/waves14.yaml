@@ -1,0 +1,9 @@
+version: 1
+name: wave14-gap-filler-j
+description: Strict-green gap-filler batch J (SCHISM). Authorized by sources/approvals/bulk-wave5-9.json.
+sources:
+  - source_id: schism
+    access: github
+    repo: schism-dev/schism
+    branch: master
+    max_bytes: 300000000

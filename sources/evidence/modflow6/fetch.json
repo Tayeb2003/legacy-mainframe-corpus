@@ -1,0 +1,11 @@
+{
+  "branch": "develop",
+  "bytes": 18748896,
+  "commit": "8de889e9a3923a4615ef4e0cb813968824569946",
+  "files_extracted": 2168,
+  "repo": "MODFLOW-ORG/modflow6",
+  "retrieved_at": "2026-12-07T16:18:38Z",
+  "sha256": "b5af6af1ae92a942241c30c459abfc9f8a9b2711cf1c6518936d93940e5f39f5",
+  "source_id": "modflow6",
+  "url": "https://codeload.github.com/MODFLOW-ORG/modflow6/tar.gz/8de889e9a3923a4615ef4e0cb813968824569946"
+}

@@ -1,0 +1,12 @@
+{
+  "access": "github-archive",
+  "branch": "master",
+  "bytes": 126248970,
+  "commit": "9f9660ff45f1362f1d185b7776a4258f04d1f2d6",
+  "files_extracted": 12764,
+  "repo": "global-hydrodynamics/CaMa-Flood_v4",
+  "retrieved_at": "2026-12-08T02:31:17Z",
+  "sha256": "ddcf525d46097ccf1ca35a6221c7637977ee96c285a1653a35d91b3b6ecd6ce9",
+  "source_id": "camafoood",
+  "url": "https://codeload.github.com/global-hydrodynamics/CaMa-Flood_v4/tar.gz/9f9660ff45f1362f1d185b7776a4258f04d1f2d6"
+}

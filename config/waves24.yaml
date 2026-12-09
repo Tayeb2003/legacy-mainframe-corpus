@@ -1,0 +1,16 @@
+version: 1
+name: wave24-gap-filler-t
+description: ICON (per-file SPDX-filtered to BSD-3-Clause/Apache-2.0/MIT/CC0-1.0; non-green files excluded at fetch). Authorized by sources/approvals/bulk-wave5-9.json.
+sources:
+  - source_id: icon-green
+    access: archive
+    url: https://gitlab.dkrz.de/icon/icon-model/-/archive/release-2026.10-public/icon-model-release-2026.10-public.tar.gz
+    max_bytes: 100000000
+    spdx_filter:
+      - BSD-3-Clause
+      - BSD-2-Clause
+      - Apache-2.0
+      - MIT
+      - CC0-1.0
+      - ISC
+      - Zlib

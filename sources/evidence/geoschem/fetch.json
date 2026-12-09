@@ -1,0 +1,11 @@
+{
+  "branch": "main",
+  "bytes": 6788659,
+  "commit": "19ffd90ff9cae4037fb76950171186d407e99ba7",
+  "files_extracted": 750,
+  "repo": "geoschem/geos-chem",
+  "retrieved_at": "2026-12-07T16:14:49Z",
+  "sha256": "bc5bbaf03a3c3b6697fb3489ee5371a37a7dc7bc30baf437aa5b67f12af12326",
+  "source_id": "geoschem",
+  "url": "https://codeload.github.com/geoschem/geos-chem/tar.gz/19ffd90ff9cae4037fb76950171186d407e99ba7"
+}

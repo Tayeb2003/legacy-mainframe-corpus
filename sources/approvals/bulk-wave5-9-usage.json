@@ -1,0 +1,13 @@
+{
+  "approval": "sources/approvals/bulk-wave5-9.json",
+  "max_bytes": 3000000000,
+  "max_requests": 10000,
+  "measured_downloaded_bytes": 2187817750,
+  "measured_downloaded_gb": 2.188,
+  "approx_requests": 126,
+  "sources_verified": 63,
+  "remaining_bytes": 812182250,
+  "remaining_requests": 9874,
+  "recorded_at": "2026-12-08T02:50:00Z",
+  "notes": "Tarball/archive bytes only; git ls-remote and raw license evidence requests are small."
+}

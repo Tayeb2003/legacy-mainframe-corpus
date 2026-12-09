@@ -1,0 +1,31 @@
+{
+  "access": "archive",
+  "bytes": 45401894,
+  "cache_file": "icon-green-776ae503933c-icon-model-release-2026.10-public.tar.gz",
+  "files_extracted": 2823,
+  "files_retained": 1072,
+  "retrieved_at": "2026-12-08T02:20:14Z",
+  "sha256": "4479744ad386bca660789e84753c386d2c291cd4ca06237804300d41a23bc997",
+  "source_id": "icon-green",
+  "spdx_filter": {
+    "allowed": [
+      "Apache-2.0",
+      "BSD-2-Clause",
+      "BSD-3-Clause",
+      "CC0-1.0",
+      "ISC",
+      "MIT",
+      "Zlib"
+    ],
+    "excluded_by_license": {
+      "LicenseRef-ACM": 1
+    },
+    "excluded_files": [
+      "src/atm_phy_schemes/random_rewrite.f90"
+    ],
+    "kept_code_files": 1058,
+    "kept_license_metadata": 14,
+    "non_code_files_removed": 1750
+  },
+  "url": "https://gitlab.dkrz.de/icon/icon-model/-/archive/release-2026.10-public/icon-model-release-2026.10-public.tar.gz"
+}

@@ -1,0 +1,12 @@
+{
+  "access": "github-archive",
+  "branch": "master",
+  "bytes": 182155893,
+  "commit": "5105a790c992f4b2835fc20caff705e128a303cc",
+  "files_extracted": 6416,
+  "repo": "MITgcm/MITgcm",
+  "retrieved_at": "2026-12-08T01:34:43Z",
+  "sha256": "cb33ab1a48d92c316ca4c5ffa5a5ddc665c3403b3c6095387a11a2ab3c5b64e1",
+  "source_id": "mitgcm",
+  "url": "https://codeload.github.com/MITgcm/MITgcm/tar.gz/5105a790c992f4b2835fc20caff705e128a303cc"
+}

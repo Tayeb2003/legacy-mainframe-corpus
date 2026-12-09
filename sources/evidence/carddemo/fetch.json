@@ -1,0 +1,11 @@
+{
+  "branch": "main",
+  "bytes": 3989443,
+  "commit": "59cc6c2fd7ebd7ef7925cad552a01a4b8b6e4d5e",
+  "files_extracted": 329,
+  "repo": "aws-samples/aws-mainframe-modernization-carddemo",
+  "retrieved_at": "2026-12-07T15:51:28Z",
+  "sha256": "a22c114ba79df73f86578495fbceb4062ae53e0cb335f5d2950598caf011684f",
+  "source_id": "carddemo",
+  "url": "https://codeload.github.com/aws-samples/aws-mainframe-modernization-carddemo/tar.gz/59cc6c2fd7ebd7ef7925cad552a01a4b8b6e4d5e"
+}

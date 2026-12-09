@@ -1,0 +1,12 @@
+{
+  "access": "github-archive",
+  "branch": "main",
+  "bytes": 12343867,
+  "commit": "8acc9d4f1f82fc31e3691d6874ea1c4e5cb8a669",
+  "files_extracted": 1005,
+  "repo": "GEOS-ESM/GEOS_Util",
+  "retrieved_at": "2026-12-08T02:18:39Z",
+  "sha256": "03ca72947cb8d42eff6c1cb8e7eda09598fcbaed021a41c0b0af2262aef603b3",
+  "source_id": "geos-util",
+  "url": "https://codeload.github.com/GEOS-ESM/GEOS_Util/tar.gz/8acc9d4f1f82fc31e3691d6874ea1c4e5cb8a669"
+}

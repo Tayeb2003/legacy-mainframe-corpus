@@ -1,0 +1,37 @@
+version: 1
+# This lexicon is a conservative triage aid, not an export-control determination.
+# Any positive is reviewed; classified/export-control markings delete raw content.
+quarantine:
+  - ITAR
+  - USML
+  - export-controlled
+  - export controlled
+  - ECCN
+  - classified
+  - top secret
+  - distribution statement C
+  - distribution statement D
+  - distribution statement E
+  - distribution statement F
+  - no foreign nationals
+  - no foreign persons
+  - warhead
+  - missile guidance
+  - nuclear weapon
+  - uranium enrichment
+  - gas centrifuge
+  - ballistic missile
+  - explosive ordnance
+review_only:
+  - aerospace
+  - CFD
+  - computational fluid dynamics
+  - finite element
+  - crash simulation
+  - seismic
+  - satellite
+  - encryption
+  - cryptography
+  - radar
+  - nuclear reactor
+  - defense

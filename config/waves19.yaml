@@ -1,0 +1,9 @@
+version: 1
+name: wave19-gap-filler-o
+description: ESMF (BSD-3-Clause-style, esmf-org/esmf). Authorized by sources/approvals/bulk-wave5-9.json.
+sources:
+  - source_id: esmf
+    access: github
+    repo: esmf-org/esmf
+    branch: develop
+    max_bytes: 400000000

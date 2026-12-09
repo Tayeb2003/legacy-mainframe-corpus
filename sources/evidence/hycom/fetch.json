@@ -1,0 +1,12 @@
+{
+  "access": "github-archive",
+  "branch": "master",
+  "bytes": 547871,
+  "commit": "7e7ec1c13d91acf6c202c55832f29117a994d766",
+  "files_extracted": 124,
+  "repo": "HYCOM/HYCOM-src",
+  "retrieved_at": "2026-12-08T01:58:35Z",
+  "sha256": "77e63130c932b1607542ffc95926b76ee3bfc26fb11e5f29dfa2523e9b5b39d3",
+  "source_id": "hycom",
+  "url": "https://codeload.github.com/HYCOM/HYCOM-src/tar.gz/7e7ec1c13d91acf6c202c55832f29117a994d766"
+}

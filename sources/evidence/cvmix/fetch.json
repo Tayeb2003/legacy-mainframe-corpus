@@ -1,0 +1,12 @@
+{
+  "access": "github-archive",
+  "branch": "master",
+  "bytes": 492265,
+  "commit": "fce422195a0c58f15a55946b5ed517ba4365e232",
+  "files_extracted": 95,
+  "repo": "CVMix/CVMix-src",
+  "retrieved_at": "2026-12-08T01:46:02Z",
+  "sha256": "57a126667234f8fbea75446cda3d940a55fbaa4a86fabe21c8678d80006588ea",
+  "source_id": "cvmix",
+  "url": "https://codeload.github.com/CVMix/CVMix-src/tar.gz/fce422195a0c58f15a55946b5ed517ba4365e232"
+}

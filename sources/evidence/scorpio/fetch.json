@@ -1,0 +1,12 @@
+{
+  "access": "github-archive",
+  "branch": "master",
+  "bytes": 3519160,
+  "commit": "c6c2f4e7a225432018bd5d9e98d462536f38345e",
+  "files_extracted": 1235,
+  "repo": "E3SM-Project/scorpio",
+  "retrieved_at": "2026-12-08T01:46:54Z",
+  "sha256": "04129edb8d8f2c2955dece1e56425db0dcde69f3c0dec6f7fe78e57b8fe7937e",
+  "source_id": "scorpio",
+  "url": "https://codeload.github.com/E3SM-Project/scorpio/tar.gz/c6c2f4e7a225432018bd5d9e98d462536f38345e"
+}

@@ -1,0 +1,19 @@
+version: 1
+name: wave16-gap-filler-l
+description: Strict-green gap-filler batch L (CM1, MAESTROeX, MT3DMS). Authorized by sources/approvals/bulk-wave5-9.json.
+sources:
+  - source_id: cm1
+    access: github
+    repo: NCAR/CM1
+    branch: main
+    max_bytes: 50000000
+  - source_id: maestroex
+    access: github
+    repo: AMReX-Astro/MAESTROeX
+    branch: main
+    max_bytes: 50000000
+  - source_id: mt3dms
+    access: github
+    repo: MODFLOW-ORG/mt3d-usgs
+    branch: develop
+    max_bytes: 50000000

@@ -1,0 +1,12 @@
+{
+  "access": "github-archive",
+  "branch": "master",
+  "bytes": 10388929,
+  "commit": "f34984b2c89353cf31c235b08d3b4acd96b37bb3",
+  "files_extracted": 1788,
+  "repo": "MPAS-Dev/MPAS-Model",
+  "retrieved_at": "2026-12-08T01:34:47Z",
+  "sha256": "a540703f5c1b22b791927eb4407fd6200646d7865ad40446a968d85621e12354",
+  "source_id": "mpas",
+  "url": "https://codeload.github.com/MPAS-Dev/MPAS-Model/tar.gz/f34984b2c89353cf31c235b08d3b4acd96b37bb3"
+}

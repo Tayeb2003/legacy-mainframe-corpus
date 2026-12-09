@@ -1,0 +1,46 @@
+! Copyright (C) 2004- DWD, MPI-M, DKRZ, KIT, ETH, MeteoSwiss
+! SPDX-License-Identifier: BSD-3-Clause
+! Project URL: https://icon-model.org
+
+! Data type defintion for wave external data state
+!
+! Defines the data type for storing wave-specific external parameter
+! fields such as bathymetry.
+
+MODULE mo_wave_ext_data_types
+
+  USE mo_kind,               ONLY: wp
+  USE mo_fortran_tools,      ONLY: t_ptr_2d3d
+
+  IMPLICIT NONE
+
+  PRIVATE
+
+  PUBLIC  :: t_external_wave
+
+
+  ! wave-specific external data type
+  !
+  TYPE :: t_external_wave
+
+    REAL(wp), POINTER, CONTIGUOUS :: &
+      &  bathymetry_c(:,:),          & !< bathymetric height at cell centers [m]
+                                       !  index1=1,nproma, index2=1,nblks_c
+      &  bathymetry_e(:,:)             !< bathymetric height at cell edges    [m]
+                                       !  index1=1,nproma, index2=1,nblks_e
+
+    REAL(wp), POINTER, CONTIGUOUS :: &
+      &  geo_depth_grad_c(:,:,:)       !< bathymetry geographical gradient [m/m]
+                                       !  index1=2, index2=1,nproma, index3=1,nblks_c
+
+    REAL(wp), POINTER, CONTIGUOUS :: & !< water depth at cell center [m]
+      &  depth_c(:,:)                  !  index1=1,nproma, index2=1,nblks_c
+
+    REAL(wp), POINTER, CONTIGUOUS :: & !< water depth at cell edges [m]
+      &  depth_e(:,:)                  !  index1=1,nproma, index2=1,nblks_e
+
+    TYPE(t_ptr_2d3d), ALLOCATABLE :: grad_ptr(:)
+
+  END TYPE t_external_wave
+
+END MODULE mo_wave_ext_data_types

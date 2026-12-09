@@ -1,0 +1,12 @@
+{
+  "access": "github-archive",
+  "branch": "master",
+  "bytes": 43242158,
+  "commit": "dc27b43964813ffb3f1b744c1a45b4a078ee0ded",
+  "files_extracted": 6064,
+  "repo": "firemodels/fds",
+  "retrieved_at": "2026-12-08T01:35:04Z",
+  "sha256": "93fc1494a1f3b48eb65fe85be43f94e8e6e9364ea7ad1afc8d9b55c9ccdba218",
+  "source_id": "fds",
+  "url": "https://codeload.github.com/firemodels/fds/tar.gz/dc27b43964813ffb3f1b744c1a45b4a078ee0ded"
+}

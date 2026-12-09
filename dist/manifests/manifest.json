@@ -1,0 +1,49 @@
+{
+  "audit_copies_redacted": 3684,
+  "code_loc": 12154280,
+  "files_sha256": "e2fa10f75a2f74b2504f33aecb9cd25c0bb097847e5e3e7bffd91b99e33624fe",
+  "generated_at_epoch": 1704067200,
+  "language_loc": {
+    "COBOL": {
+      "blank": 3228,
+      "code": 41876,
+      "comment": 4865,
+      "files": 179,
+      "physical": 49969
+    },
+    "FORTRAN": {
+      "blank": 2129652,
+      "code": 12110608,
+      "comment": 5825750,
+      "files": 35009,
+      "physical": 20066010
+    },
+    "JCL": {
+      "blank": 22,
+      "code": 1796,
+      "comment": 1570,
+      "files": 55,
+      "physical": 3388
+    }
+  },
+  "languages": {
+    "COBOL": 179,
+    "FORTRAN": 35009,
+    "JCL": 55
+  },
+  "license_ledger_sha256": "e022a7eb971e9ca299e27c62d447048eba5df528369d30a587e94e954b7e525d",
+  "measurement_tool": "scc 4.1.0",
+  "records": 35243,
+  "splits": {
+    "test": 365,
+    "train": 34532,
+    "validation": 346
+  },
+  "tool": "legacy-corpus",
+  "total": {
+    "blank": 2132902,
+    "code": 12154280,
+    "comment": 5832185,
+    "physical": 20119367
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "access": "github-archive",
+  "branch": "main",
+  "bytes": 269234395,
+  "commit": "ab27c6414a0f25b173f2b637e6dc7e428fdaff00",
+  "files_extracted": 571,
+  "repo": "njoy/NJOY2016",
+  "retrieved_at": "2026-12-08T02:20:39Z",
+  "sha256": "9387f0ea5276984b5efbf85c16c41aa301dd2a6ef0c4ad43c28a31b351078b87",
+  "source_id": "njoy",
+  "url": "https://codeload.github.com/njoy/NJOY2016/tar.gz/ab27c6414a0f25b173f2b637e6dc7e428fdaff00"
+}

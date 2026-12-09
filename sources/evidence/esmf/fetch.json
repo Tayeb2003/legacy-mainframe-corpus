@@ -1,0 +1,12 @@
+{
+  "access": "github-archive",
+  "branch": "develop",
+  "bytes": 14387364,
+  "commit": "2d4f0914a6cda94b9035c6754b970d4f01f3de30",
+  "files_extracted": 4682,
+  "repo": "esmf-org/esmf",
+  "retrieved_at": "2026-12-08T02:18:47Z",
+  "sha256": "234be3343a33282585aac2b3d7300bc6089e608569abec3b22ba8a10eea3f6e3",
+  "source_id": "esmf",
+  "url": "https://codeload.github.com/esmf-org/esmf/tar.gz/2d4f0914a6cda94b9035c6754b970d4f01f3de30"
+}

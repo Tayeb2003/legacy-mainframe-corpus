@@ -1,0 +1,9 @@
+version: 1
+name: wave17-gap-filler-m
+description: JSBACH land model (BSD-3-Clause, GitLab DKRZ). Authorized by sources/approvals/bulk-wave5-9.json.
+sources:
+  - source_id: jsbach
+    access: git
+    repo: https://gitlab.dkrz.de/jsbach/jsbach.git
+    branch: main
+    max_bytes: 100000000

@@ -1,0 +1,12 @@
+{
+  "access": "github-archive",
+  "branch": "master",
+  "bytes": 41582922,
+  "commit": "a69878128331554dfef4cdd7d754e1ee7ec8562e",
+  "files_extracted": 1236,
+  "repo": "SHTOOLS/SHTOOLS",
+  "retrieved_at": "2026-12-08T02:19:32Z",
+  "sha256": "fbd2e9861ff1df5607800eef65cd913865850f420978ba7872854dafe73f0014",
+  "source_id": "shtools",
+  "url": "https://codeload.github.com/SHTOOLS/SHTOOLS/tar.gz/a69878128331554dfef4cdd7d754e1ee7ec8562e"
+}

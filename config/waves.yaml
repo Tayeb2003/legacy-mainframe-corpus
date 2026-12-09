@@ -1,0 +1,41 @@
+version: 1
+name: wave1-green
+description: >
+  Strict-green public sources. Byte budget is enforced by the fetcher; this is
+  a sub-1-GB reconnaissance/ingest wave, not a bulk approval.
+sources:
+  - source_id: carddemo
+    access: github
+    repo: aws-samples/aws-mainframe-modernization-carddemo
+    branch: main
+    max_bytes: 50000000
+  - source_id: zappbuild
+    access: github
+    repo: IBM/dbb-zappbuild
+    branch: main
+    max_bytes: 50000000
+  - source_id: cobol-check
+    access: github
+    repo: openmainframeproject/cobol-check
+    branch: Developer
+    max_bytes: 100000000
+  - source_id: lapack
+    access: github
+    repo: Reference-LAPACK/lapack
+    branch: master
+    max_bytes: 300000000
+  - source_id: fortran-stdlib
+    access: github
+    repo: fortran-lang/stdlib
+    branch: master
+    max_bytes: 100000000
+  - source_id: scalapack
+    access: github
+    repo: Reference-ScaLAPACK/scalapack
+    branch: master
+    max_bytes: 150000000
+  - source_id: mom6
+    access: github
+    repo: NOAA-GFDL/MOM6
+    branch: dev/gfdl
+    max_bytes: 150000000

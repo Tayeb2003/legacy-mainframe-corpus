@@ -1,0 +1,14 @@
+version: 1
+name: wave6-gap-filler-b
+description: Strict-green gap-filler batch B (FDS, CMAQ). Authorized by sources/approvals/bulk-wave5-9.json.
+sources:
+  - source_id: fds
+    access: github
+    repo: firemodels/fds
+    branch: master
+    max_bytes: 500000000
+  - source_id: cmaq
+    access: github
+    repo: USEPA/CMAQ
+    branch: main
+    max_bytes: 250000000

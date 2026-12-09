@@ -1,0 +1,12 @@
+{
+  "access": "github-archive",
+  "branch": "develop",
+  "bytes": 11583309,
+  "commit": "25c93b9a2f73f8ec45bf441b198dac5fb7b22849",
+  "files_extracted": 844,
+  "repo": "DSSAT/dssat-csm-os",
+  "retrieved_at": "2026-12-08T02:30:39Z",
+  "sha256": "ba68b046cbbc29a97c51f3a886ca195d34ea18f7c834b21269148f9687a67911",
+  "source_id": "dssat",
+  "url": "https://codeload.github.com/DSSAT/dssat-csm-os/tar.gz/25c93b9a2f73f8ec45bf441b198dac5fb7b22849"
+}

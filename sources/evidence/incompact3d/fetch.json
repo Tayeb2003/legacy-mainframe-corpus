@@ -1,0 +1,12 @@
+{
+  "access": "github-archive",
+  "branch": "master",
+  "bytes": 17034318,
+  "commit": "abb010e615cff520f949a210278945346995966c",
+  "files_extracted": 283,
+  "repo": "xcompact3d/Incompact3d",
+  "retrieved_at": "2026-12-08T02:30:45Z",
+  "sha256": "9658179d8a379345e6318a7bf284876c8775c9a494db98d4ab8d5fb6c8cf9d51",
+  "source_id": "incompact3d",
+  "url": "https://codeload.github.com/xcompact3d/Incompact3d/tar.gz/abb010e615cff520f949a210278945346995966c"
+}

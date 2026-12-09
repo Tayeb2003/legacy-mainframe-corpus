@@ -1,0 +1,19 @@
+version: 1
+name: wave13-gap-filler-i
+description: Strict-green gap-filler batch I (HYCOM, MOSART, RTM). Authorized by sources/approvals/bulk-wave5-9.json.
+sources:
+  - source_id: hycom
+    access: github
+    repo: HYCOM/HYCOM-src
+    branch: master
+    max_bytes: 500000000
+  - source_id: mosart
+    access: github
+    repo: ESCOMP/MOSART
+    branch: master
+    max_bytes: 100000000
+  - source_id: rtm
+    access: github
+    repo: ESCOMP/RTM
+    branch: master
+    max_bytes: 100000000

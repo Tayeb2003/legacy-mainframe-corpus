@@ -1,0 +1,12 @@
+{
+  "access": "github-archive",
+  "branch": "main",
+  "bytes": 1240734,
+  "commit": "7fe80b4d86e24acae9925cf15f092bb6490ae228",
+  "files_extracted": 225,
+  "repo": "NCAR/icar",
+  "retrieved_at": "2026-12-08T02:18:29Z",
+  "sha256": "7c53454f2d64c9c0f0c5d54eefb7161886be6836230a0eca76256f42fe06702f",
+  "source_id": "icar",
+  "url": "https://codeload.github.com/NCAR/icar/tar.gz/7fe80b4d86e24acae9925cf15f092bb6490ae228"
+}

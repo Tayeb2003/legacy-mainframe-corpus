@@ -1,0 +1,19 @@
+version: 1
+name: wave11-gap-filler-g
+description: Strict-green gap-filler batch G (MAPL, GEOSgcm_GridComp, GEOSldas). Authorized by sources/approvals/bulk-wave5-9.json.
+sources:
+  - source_id: mapl
+    access: github
+    repo: GEOS-ESM/MAPL
+    branch: main
+    max_bytes: 150000000
+  - source_id: geosgcm-gridcomp
+    access: github
+    repo: GEOS-ESM/GEOSgcm_GridComp
+    branch: main
+    max_bytes: 400000000
+  - source_id: geosldas
+    access: github
+    repo: GEOS-ESM/GEOSldas
+    branch: develop
+    max_bytes: 50000000

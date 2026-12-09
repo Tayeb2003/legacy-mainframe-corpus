@@ -1,0 +1,110 @@
+version: 1
+# Actions: flag (metadata only), redact (low-risk PII), quarantine.
+# Audit logs store rule, category and location, never the matched value.
+rules:
+  - id: SEC001
+    category: private_key
+    severity: critical
+    action: quarantine
+    pattern: '-----BEGIN (?:RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY-----'
+  - id: SEC002
+    category: aws_access_key
+    severity: critical
+    action: quarantine
+    pattern: '\b(?:AKIA|ASIA)[A-Z0-9]{16}\b'
+  - id: SEC003
+    category: generic_secret_assignment
+    severity: high
+    action: quarantine
+    # Quoted literals, or unquoted token-like values with a digit. A bare
+    # COBOL reference such as "PWD = WS-USER-PWD" is not a secret.
+    pattern: '(?i)\b(?:password|passwd|pwd|passphrase|secret|api[_-]?key|auth[_-]?token|access[_-]?token)\b\s*(?:=|:|IS\s+)\s*(?:"[^"\s]{8,}"|''[^''\s]{8,}''|(?=[^\s]*\d)[A-Za-z0-9!@#$%^&*._-]{8,})'
+  - id: SEC004
+    category: db2_credentials
+    severity: high
+    action: quarantine
+    # Require a UID/PWD credential pair, not a lone COBOL field assignment.
+    pattern: '(?i)\bUID\s*=\s*[^\s;]{3,}\s*;?\s*.*\bPWD\s*=\s*[^\s;]{3,}'
+  - id: SEC005
+    category: bearer_token
+    severity: high
+    action: quarantine
+    pattern: '(?i)\bBearer\s+[A-Za-z0-9._~+/=-]{20,}'
+  - id: SEC006
+    category: github_token
+    severity: critical
+    action: quarantine
+    pattern: '\b(?:ghp|github_pat)_[A-Za-z0-9_]{20,}\b'
+  - id: SEC007
+    category: token_like_literal
+    severity: high
+    action: quarantine
+    pattern: '(?i)\b(?:api[_-]?key|auth[_-]?token|access[_-]?token|client[_-]?secret)\b\s*[=:]\s*[A-Za-z0-9_\-]{24,}\b'
+  - id: PII001
+    category: email
+    severity: medium
+    action: redact
+    pattern: '\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b'
+  - id: PII002
+    category: us_ssn
+    severity: high
+    action: quarantine
+    pattern: '\b(?!000|666|9\d\d)\d{3}-(?!00)\d{2}-(?!0000)\d{4}\b'
+  - id: PII003
+    category: ipv4
+    severity: low
+    action: redact
+    pattern: '\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b'
+    allow: ['0.0.0.0', '127.0.0.1', '255.255.255.255']
+  - id: PII004
+    category: iban
+    severity: high
+    action: quarantine
+    pattern: '\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b'
+  - id: PII005
+    category: payment_card_candidate
+    severity: high
+    action: quarantine
+    # Major-network prefixes plus group separators. Requiring separators avoids
+    # matching digit runs inside scientific decimal constants; a Luhn-only or
+    # boundary-only match still flagged ordinary floating-point literals.
+    pattern: '(?<![\d.A-Za-z])(?:4\d{3}|5[1-5]\d{2}|3[47]\d{2}|6011|65\d{2})(?:[ -]\d{4}){2,3}[ -]?\d{0,3}(?![\d.A-Za-z])'
+    validator: luhn
+  - id: PII006
+    category: phone
+    severity: medium
+    action: redact
+    # Require phone-like separators; bare decimal constants are not phones.
+    pattern: '(?<![\d.])(?:\+\d{1,3}[ .-]?)?(?:\(\d{2,4}\)[ .-]?|\d{3}[ .-])\d{3}[ .-]\d{4}(?![\d.])'
+  - id: PII007
+    category: personal_name_header
+    severity: medium
+    action: redact
+    pattern: '(?i:\b(?:author|programmer|written by|prepared by|contact)\s*[:=-]?\s+)[A-Z][a-z]+(?:\s+[A-Z]\.)?\s+[A-Z][a-z]+(?!\s+(?:Ltd|Inc|Corp|LLC|GmbH|University|Laboratory|Team|Group|Foundation|Company)\b)'
+  - id: HOST001
+    category: hostname_or_internal_host
+    severity: low
+    action: redact
+    pattern: '(?i)\b(?:host|hostname|server|node)\s*(?:=|:|IS\s+)\s*[a-z0-9][a-z0-9.-]+\.[a-z]{2,}\b'
+  - id: LIC001
+    category: proprietary_or_confidential
+    severity: high
+    action: quarantine
+    # "All rights reserved" alone is part of many permissive notices. Bare
+    # "internal use only" often describes an internal API, not a confidentiality
+    # marking, so it is not a signal by itself.
+    pattern: '(?i)\b(?:proprietary(?: and)? confidential|confidential and proprietary|company confidential|do not distribute|not for redistribution)\b'
+  - id: EXP001
+    category: classified_or_export_controlled
+    severity: critical
+    action: quarantine_delete_raw
+    # Require actual control markings, not an identifier that contains the word.
+    pattern: '(?i)(?:\bITAR\b|\bEAR99\b|\bUSML\b|\bECCN\s*[0-9][A-E][0-9]{3}\b|\bexport[- ]controlled\b|\bclassified\s+(?:information|document|material)\b|\bclassified//|\b(?:top secret|secret)//|distribution statement [CDEF]|no foreign nationals|no foreign persons)'
+  - id: EXP002
+    category: weapons_nuclear_missile_guidance
+    severity: critical
+    action: quarantine
+    pattern: '(?i)\b(?:warhead|weaponiz|missile guidance|nuclear weapon|uranium enrichment|gas centrifuge|ballistic missile|explosive ordnance)\w*\b'
+binary:
+  nul_bytes: quarantine
+  min_printable_ratio: 0.85

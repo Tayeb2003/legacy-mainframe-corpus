@@ -1,0 +1,11 @@
+{
+  "branch": "master",
+  "bytes": 4811881,
+  "commit": "99f611b5612dfc3e7157bf0c20c0a94ca56d7ab1",
+  "files_extracted": 1908,
+  "repo": "Reference-ScaLAPACK/scalapack",
+  "retrieved_at": "2026-12-07T15:54:45Z",
+  "sha256": "bc7617d4023a475188afdaf37f48de2106c142826998e1525b9bd8f47b1c8b05",
+  "source_id": "scalapack",
+  "url": "https://codeload.github.com/Reference-ScaLAPACK/scalapack/tar.gz/99f611b5612dfc3e7157bf0c20c0a94ca56d7ab1"
+}

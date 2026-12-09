@@ -1,0 +1,19 @@
+version: 1
+name: wave10-gap-filler-f
+description: Strict-green gap-filler batch F (RTE-RRTMGp, FATES, ARPACK-NG). Authorized by sources/approvals/bulk-wave5-9.json.
+sources:
+  - source_id: rte-rrtmgp
+    access: github
+    repo: E3SM-Project/rte-rrtmgp
+    branch: master
+    max_bytes: 200000000
+  - source_id: fates
+    access: github
+    repo: NGEET/fates
+    branch: main
+    max_bytes: 100000000
+  - source_id: arpack-ng
+    access: github
+    repo: opencollab/arpack-ng
+    branch: master
+    max_bytes: 20000000

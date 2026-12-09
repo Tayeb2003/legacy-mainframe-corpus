@@ -1,0 +1,12 @@
+{
+  "access": "github-archive",
+  "branch": "main",
+  "bytes": 55978223,
+  "commit": "13c473c8e834ca6ee5fcff468e16b015362e83be",
+  "files_extracted": 1749,
+  "repo": "USEPA/CMAQ",
+  "retrieved_at": "2026-12-08T01:35:23Z",
+  "sha256": "1678de38f66318e5a55f9be6b20f7e4f3f9a345fe318f6d886a28a4e75bdf438",
+  "source_id": "cmaq",
+  "url": "https://codeload.github.com/USEPA/CMAQ/tar.gz/13c473c8e834ca6ee5fcff468e16b015362e83be"
+}

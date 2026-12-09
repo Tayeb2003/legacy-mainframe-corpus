@@ -1,0 +1,12 @@
+{
+  "access": "github-archive",
+  "branch": "master",
+  "bytes": 236188534,
+  "commit": "edfc79aa40d3776ba148da8b038cb3414f6e75ef",
+  "files_extracted": 3330,
+  "repo": "schism-dev/schism",
+  "retrieved_at": "2026-12-08T01:59:35Z",
+  "sha256": "4905d4ff83b33c5b3897931253b1c7b878500f7a16359fc9dbd19c3530edc35c",
+  "source_id": "schism",
+  "url": "https://codeload.github.com/schism-dev/schism/tar.gz/edfc79aa40d3776ba148da8b038cb3414f6e75ef"
+}

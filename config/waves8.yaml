@@ -1,0 +1,9 @@
+version: 1
+name: wave8-gap-filler-d
+description: Strict-green gap-filler batch D (CRTM). Authorized by sources/approvals/bulk-wave5-9.json.
+sources:
+  - source_id: crtm
+    access: github
+    repo: NOAA-EMC/CRTM
+    branch: master
+    max_bytes: 850000000

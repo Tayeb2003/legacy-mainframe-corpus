@@ -1,0 +1,12 @@
+{
+  "access": "git-clone",
+  "branch": "main",
+  "bytes": 7215041,
+  "commit": "f9306e90e9a03428a9173d17d32c635919806e8f",
+  "files_extracted": 329,
+  "repo": "https://gitlab.dkrz.de/jsbach/jsbach.git",
+  "retrieved_at": "2026-12-08T02:17:35Z",
+  "source_id": "jsbach",
+  "tree_sha": "bedd21c020f56fd6d9309884405e6a469f366527",
+  "url": "https://gitlab.dkrz.de/jsbach/jsbach.git"
+}

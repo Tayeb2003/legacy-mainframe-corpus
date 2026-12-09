@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "legacy-corpus"
+version = "0.1.0"
+description = "Reproducible, license-gated COBOL, JCL, and Fortran corpus pipeline"
+requires-python = ">=3.12"
+license = {text = "Apache-2.0"}
+dependencies = [
+  "requests==2.32.3",
+  "PyYAML==6.0.2",
+  "charset-normalizer==3.4.1",
+  "datasketch==1.6.5",
+  "pyarrow==18.1.0",
+]
+
+[project.optional-dependencies]
+test = ["pytest==8.3.4"]
+
+[project.scripts]
+legacy-corpus = "pipeline.cli:main"
+
+[tool.setuptools]
+packages = ["pipeline"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

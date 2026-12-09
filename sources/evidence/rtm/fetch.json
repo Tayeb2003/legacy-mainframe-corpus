@@ -1,0 +1,12 @@
+{
+  "access": "github-archive",
+  "branch": "master",
+  "bytes": 88598,
+  "commit": "0fcf0df1271ce17277cae08add974d54a6bfa9ff",
+  "files_extracted": 45,
+  "repo": "ESCOMP/RTM",
+  "retrieved_at": "2026-12-08T01:58:39Z",
+  "sha256": "bb11cfaadc1ea4ff662f4628b6c97221d05807293e1cfe047c542351ce6d25c2",
+  "source_id": "rtm",
+  "url": "https://codeload.github.com/ESCOMP/RTM/tar.gz/0fcf0df1271ce17277cae08add974d54a6bfa9ff"
+}
